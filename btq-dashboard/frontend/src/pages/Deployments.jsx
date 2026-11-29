@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { rpc } from '../api';
 import { useSelectedNode } from '../nodeStore';
+import NodeRpcHeader from '../components/NodeRpcHeader';
 
 export default function Deployments() {
   const selectedNode = useSelectedNode();
@@ -8,7 +9,7 @@ export default function Deployments() {
   const [err, setErr] = useState(null);
   const [mockDays, setMockDays] = useState(0);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try { setInfo(await rpc('getdeploymentinfo', [], null, selectedNode)); setErr(null); }
     catch {
       try {
@@ -16,9 +17,9 @@ export default function Deployments() {
         setErr('getdeploymentinfo not available — showing getblockchaininfo instead');
       } catch (e2) { setErr(e2.message); }
     }
-  };
+  }, [selectedNode]);
 
-  useEffect(() => { load(); }, [selectedNode]);
+  useEffect(() => { load(); }, [load]);
 
   const advanceTime = async () => {
     const seconds = Math.floor(Date.now() / 1000) + mockDays * 86400;
@@ -33,16 +34,18 @@ export default function Deployments() {
 
   return (
     <div>
-      <h1>Deployments / Consensus <span className="badge badge-classical">{selectedNode}</span></h1>
-      {err && <div className="error">{err}</div>}
+      <NodeRpcHeader title="Node RPC Inspector" sub={`Softfork deployments & mocktime controls on ${selectedNode}.`} />
+      {err && <div className="error-banner">{err}</div>}
       <div className="row">
-        <input type="number" value={mockDays} onChange={e => setMockDays(Number(e.target.value))} style={{width: 80}} />
-        <span>days forward</span>
-        <button onClick={advanceTime}>Advance mocktime + mine</button>
-        <button onClick={resetTime}>Reset mocktime</button>
-        <button onClick={load}>Refresh</button>
+        <input type="number" value={mockDays} onChange={e => setMockDays(Number(e.target.value))} style={{ width: 90 }} />
+        <span className="small">days forward</span>
+        <button onClick={advanceTime}>Advance Mocktime + Mine 1</button>
+        <button onClick={resetTime}>Reset Mocktime</button>
+        <button className="primary" onClick={load}>Refresh</button>
       </div>
-      <pre className="mono">{JSON.stringify(info, null, 2)}</pre>
+      <div className="card">
+        <pre className="mono small" style={{ margin: 0 }}>{JSON.stringify(info, null, 2)}</pre>
+      </div>
     </div>
   );
 }

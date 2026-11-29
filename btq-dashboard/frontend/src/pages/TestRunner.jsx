@@ -3,18 +3,26 @@ import { Link } from 'react-router-dom';
 import { apiGet, apiPost } from '../api';
 
 const NODES = ['node1', 'node2', 'node3', 'node4'];
-const TX_TYPES = ['calibrated', 'mixed', 'bech32m', 'bech32', 'p2pkh', 'p2sh', 'p2mr'];
+const TX_TYPES = [
+  ['mixed', 'mixed (E1 Calibrated)'],
+  ['p2mr', 'p2mr (E2 Dilithium5)'],
+  ['bech32m', 'bech32m (P2TR)'],
+  ['bech32', 'bech32 (P2WPKH)'],
+  ['p2sh-segwit', 'p2sh-segwit'],
+  ['legacy', 'legacy (P2PKH)'],
+];
 
 export default function TestRunner() {
-  const [runId, setRunId] = useState('E1_dash_1');
-  const [origin, setOrigin] = useState('node1');
+  const [runId, setRunId] = useState('E1_dash_run');
+  const [origin, setOrigin] = useState('all');
   const [blocks, setBlocks] = useState(10);
   const [seed, setSeed] = useState(101);
   const [meanInterval, setMeanInterval] = useState(5);
-  const [txRate, setTxRate] = useState(1.0);
-  const [txType, setTxType] = useState('calibrated');
+  const [txRate, setTxRate] = useState(2.0);
+  const [txType, setTxType] = useState('mixed');
   const [clockGateMs, setClockGateMs] = useState(15.0);
 
+  const [preflight, setPreflight] = useState(null);
   const [job, setJob] = useState(null);
   const [logs, setLogs] = useState([]);
   const [error, setError] = useState(null);
@@ -52,7 +60,12 @@ export default function TestRunner() {
     };
   };
 
+  const checkPreflight = () => {
+    apiGet('/api/cluster/status').then(setPreflight).catch(() => {});
+  };
+
   useEffect(() => {
+    checkPreflight();
     apiGet('/api/jobs/current')
       .then((res) => {
         if (res.job) {
@@ -86,7 +99,7 @@ export default function TestRunner() {
         txRate: Number(txRate),
         txType,
         clockGateMs: Number(clockGateMs),
-      });
+      }, `run_telemetry.py ${runId.trim()}`);
       setJob({ id: res.jobId, kind: 'telemetry', status: 'running', args: { runId: runId.trim() } });
       attachStream(res.jobId);
     } catch (e) {
@@ -104,15 +117,41 @@ export default function TestRunner() {
   };
 
   const isRunning = job?.status === 'running';
-  const activeRunId = job?.args?.runId || runId;
+  const activeRunId = (Array.isArray(job?.args) ? job.args[0] : job?.args?.runId) || runId;
+  const maxClk = Math.max(0, ...(preflight?.nodes || []).map(n => n.clock?.rms_ms || 0));
 
   return (
     <div>
-      <h1>Telemetry Test Runner</h1>
-      <p className="small">
-        Executes <code>deploy/run_telemetry.py</code> on the cluster, streaming ZMQ collector setup, workload generation,
-        block mining, and PostgreSQL/SQLite archiving live over SSE.
-      </p>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Run Experiment</h1>
+          <p className="page-sub">Launch `run_telemetry.py` across all 4 VMs with live ZMQ capture and SQLite archival.</p>
+        </div>
+        <div className="row" style={{ margin: 0 }}>
+          <button onClick={() => { setTxType('mixed'); setBlocks(10); setTxRate(2); setMeanInterval(3); setOrigin('all'); setRunId('E1_cal_new'); }}>
+            Preset: E1 Calibrated
+          </button>
+          <button onClick={() => { setTxType('p2mr'); setBlocks(10); setTxRate(2); setMeanInterval(3); setOrigin('all'); setRunId('E2_p2mr_new'); }}>
+            Preset: E2 P2MR
+          </button>
+          <button onClick={checkPreflight}>Recheck Preflight</button>
+        </div>
+      </div>
+
+      {/* Visual Preflight Strip */}
+      <div className="row" style={{ marginBottom: 14 }}>
+        <span className={`badge ${preflight?.pass ? 'badge-ok' : 'badge-warn'}`}>
+          Mesh Gate: {preflight ? (preflight.pass ? 'PASS (4/4)' : 'ISSUE') : 'Checking…'}
+        </span>
+        <span className={`badge ${maxClk <= Number(clockGateMs) ? 'badge-ok' : 'badge-fail'}`}>
+          Chrony RMS Max: {maxClk.toFixed(3)} ms (gate {clockGateMs} ms)
+        </span>
+        {job && (
+          <span className={`badge ${job.status === 'completed' || job.status === 'ok' ? 'badge-ok' : job.status === 'running' ? 'badge-warn' : 'badge-fail'}`}>
+            Job {job.id}: {job.status}
+          </span>
+        )}
+      </div>
 
       <div className="form-grid">
         <div className="field">
@@ -120,10 +159,10 @@ export default function TestRunner() {
           <input value={runId} onChange={e => setRunId(e.target.value)} className="mono" />
         </div>
         <div className="field">
-          <label>Origin Node</label>
+          <label>Miner Origin</label>
           <select value={origin} onChange={e => setOrigin(e.target.value)}>
+            <option value="all">all / multi-miner</option>
             {NODES.map(n => <option key={n} value={n}>{n}</option>)}
-            <option value="mixed">mixed</option>
           </select>
         </div>
         <div className="field">
@@ -131,11 +170,11 @@ export default function TestRunner() {
           <input type="number" min={1} max={500} value={blocks} onChange={e => setBlocks(e.target.value)} />
         </div>
         <div className="field">
-          <label>PRNG Seed</label>
+          <label>Seed</label>
           <input type="number" value={seed} onChange={e => setSeed(e.target.value)} />
         </div>
         <div className="field">
-          <label>Mean Block Interval (s)</label>
+          <label>Mean Interval (s)</label>
           <input type="number" step="0.5" min={1} value={meanInterval} onChange={e => setMeanInterval(e.target.value)} />
         </div>
         <div className="field">
@@ -143,9 +182,9 @@ export default function TestRunner() {
           <input type="number" step="0.1" min={0} value={txRate} onChange={e => setTxRate(e.target.value)} />
         </div>
         <div className="field">
-          <label>Workload Tx Type</label>
+          <label>Workload Profile</label>
           <select value={txType} onChange={e => setTxType(e.target.value)}>
-            {TX_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+            {TX_TYPES.map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
           </select>
         </div>
         <div className="field">
@@ -154,41 +193,26 @@ export default function TestRunner() {
         </div>
       </div>
 
-      <div className="row">
-        <button onClick={startRun} disabled={isRunning || !runId.trim()}>
-          {isRunning ? 'Job Running…' : 'Start Telemetry Run'}
+      <div className="row" style={{ marginBottom: 14 }}>
+        <button className="primary" onClick={startRun} disabled={isRunning || !runId.trim()}>
+          {isRunning ? 'Running Experiment…' : 'Start Telemetry Run'}
         </button>
-        {isRunning && (
-          <button className="danger" onClick={abortRun}>Abort Running Job</button>
-        )}
+        {isRunning && <button className="danger" onClick={abortRun}>Abort Job</button>}
         {job && job.status !== 'running' && activeRunId && (
           <Link to={`/analytics?run=${encodeURIComponent(activeRunId)}`}>
-            <button>Inspect {activeRunId} in Analytics</button>
+            <button>View {activeRunId} Charts →</button>
           </Link>
         )}
       </div>
 
-      {error && <div className="error">{error}</div>}
+      {error && <div className="error-banner">{error}</div>}
 
-      {job && (
-        <div className="card" style={{ marginBottom: 12 }}>
-          <div className="row" style={{ margin: 0, justifyContent: 'space-between' }}>
-            <div>
-              <strong>Active / Last Job:</strong> <span className="mono">{job.id}</span> ({job.kind})
-            </div>
-            <span className={`badge ${job.status === 'ok' ? 'badge-ok' : job.status === 'running' ? 'badge-warn' : 'badge-fail'}`}>
-              {job.status} {job.exitCode !== null && job.exitCode !== undefined ? `(exit ${job.exitCode})` : ''}
-            </span>
-          </div>
-        </div>
-      )}
-
-      <h2>Live Output Stream</h2>
+      <div className="card-head"><h3 className="card-title">Live Output Stream</h3></div>
       <div className="logbox">
-        {logs.length === 0 ? 'No job output yet. Start a telemetry run or UTXO setup to view live logs.' : (
+        {logs.length === 0 ? 'Ready. Choose a preset above or configure parameters, then click Start Telemetry Run.' : (
           logs.map((l, i) => (
             <div key={i}>
-              <span style={{ color: '#666' }}>[{new Date(l.ts).toLocaleTimeString()}]</span> {l.line}
+              <span style={{ color: '#5c6c80' }}>[{new Date(l.ts).toLocaleTimeString()}]</span> {l.line}
             </div>
           ))
         )}

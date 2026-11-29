@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import NodeRpcHeader from '../components/NodeRpcHeader';
 
 export default function History() {
   const [entries, setEntries] = useState([]);
@@ -14,36 +15,38 @@ export default function History() {
 
   return (
     <div>
-      <h1>Command history</h1>
+      <NodeRpcHeader title="Node RPC Inspector" sub="Server-persisted audit trail of executed RPC & testbed operations." />
       <div className="row">
-        <input placeholder="filter by method or wallet" value={filter} onChange={e => setFilter(e.target.value)} />
-        <button onClick={load}>Refresh</button>
+        <input placeholder="Filter by method or wallet…" value={filter} onChange={e => setFilter(e.target.value)} style={{ width: 260 }} />
+        <button className="primary" onClick={load}>Refresh</button>
       </div>
-      <table className="table">
-        <thead><tr><th>time</th><th>node</th><th>method</th><th>wallet</th><th>status</th><th>ms</th></tr></thead>
-        <tbody>
-          {filtered.map((e, i) => (
-            <React.Fragment key={i}>
-              <tr className="clickable" onClick={() => setOpen(open === i ? null : i)}>
-                <td className="small">{new Date(e.timestamp).toLocaleTimeString()}</td>
-                <td className="mono">{e.node || 'node1'}</td>
-                <td className="mono">{e.method}</td>
-                <td>{e.wallet || '—'}</td>
-                <td className={e.status === 'ok' ? 'ok' : 'error'}>{e.status}</td>
-                <td>{e.durationMs}</td>
-              </tr>
-              {open === i && (
-                <tr>
-                  <td colSpan={6}>
-                    <pre className="mono small">{JSON.stringify(e.params)}</pre>
-                    <pre className="mono small">{JSON.stringify(e.result ?? e.error, null, 2)}</pre>
-                  </td>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Time</th><th>Node</th><th>Method</th><th>Wallet</th><th>Status</th><th>ms</th></tr></thead>
+          <tbody>
+            {filtered.map((e, i) => (
+              <React.Fragment key={i}>
+                <tr className="clickable" onClick={() => setOpen(open === i ? null : i)}>
+                  <td className="small">{new Date(e.timestamp).toLocaleTimeString()}</td>
+                  <td className="mono">{e.node || 'node1'}</td>
+                  <td className="mono">{e.method}</td>
+                  <td>{e.wallet || '—'}</td>
+                  <td><span className={`badge ${e.status === 'ok' ? 'badge-ok' : 'badge-fail'}`}>{e.status}</span></td>
+                  <td className="mono">{e.durationMs}</td>
                 </tr>
-              )}
-            </React.Fragment>
-          ))}
-        </tbody>
-      </table>
+                {open === i && (
+                  <tr>
+                    <td colSpan={6} style={{ background: 'var(--bg)' }}>
+                      <pre className="mono small" style={{ margin: '0 0 6px' }}>{JSON.stringify(e.params)}</pre>
+                      <pre className="mono small" style={{ margin: 0 }}>{JSON.stringify(e.result ?? e.error, null, 2)}</pre>
+                    </td>
+                  </tr>
+                )}
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

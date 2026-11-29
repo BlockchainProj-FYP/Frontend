@@ -1,46 +1,30 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { apiGet } from '../api';
+import {
+  BlockTimelineSvg,
+  CrossRunBarSvg,
+  LatencyRangeSvg,
+  SERIES_COLORS,
+  SkewVectorSvg,
+} from '../components/Charts';
 
 function fmtMs(v) {
   return v === null || v === undefined ? '—' : `${Number(v).toFixed(2)} ms`;
 }
 
-function StatsRow({ label, stats, maxBar = 50 }) {
-  if (!stats) {
-    return (
-      <tr>
-        <td>{label}</td>
-        <td colSpan={7} className="small">no samples</td>
-      </tr>
-    );
-  }
-  const pct = Math.min(100, Math.max(2, ((stats.p50_ms || 0) / maxBar) * 100));
-  return (
-    <tr>
-      <td><strong>{label}</strong></td>
-      <td className="mono">{stats.n}</td>
-      <td className="mono">{fmtMs(stats.mean_ms)}</td>
-      <td className="mono">{fmtMs(stats.p50_ms)}</td>
-      <td className="mono">{fmtMs(stats.p90_ms)}</td>
-      <td className="mono">{fmtMs(stats.p95_ms)}</td>
-      <td className="mono">{fmtMs(stats.max_ms)}</td>
-      <td>
-        <div className="bar-wrap"><div className="bar-fill" style={{ width: `${pct}%` }} /></div>
-      </td>
-    </tr>
-  );
-}
-
 export default function Analytics() {
   const [searchParams] = useSearchParams();
   const [runs, setRuns] = useState([]);
+  const [seriesFilter, setSeriesFilter] = useState('ALL');
+  const [chartMetric, setChartMetric] = useState('wan_p50');
   const [selectedRunId, setSelectedRunId] = useState(searchParams.get('run') || '');
   const [compareRunId, setCompareRunId] = useState('');
+  const [subTab, setSubTab] = useState('dist');
   const [reportA, setReportA] = useState(null);
   const [reportB, setReportB] = useState(null);
-  const [pairFwd, setPairFwd] = useState('');
-  const [pairRev, setPairRev] = useState('');
+  const [pairFwd, setPairFwd] = useState('E0_v2_s7_fwd');
+  const [pairRev, setPairRev] = useState('E0_v2_s7_rev');
   const [pairResult, setPairResult] = useState(null);
   const [error, setError] = useState(null);
 
@@ -52,10 +36,6 @@ export default function Analytics() {
       setRuns(list);
       if (!selectedRunId && list[0]) {
         setSelectedRunId(list[0].run_id);
-      }
-      if (list.length >= 2 && !pairFwd && !pairRev) {
-        setPairFwd(list[0].run_id);
-        setPairRev(list[1].run_id);
       }
     } catch (e) {
       setError(e.message);
@@ -78,230 +58,302 @@ export default function Analytics() {
       .catch(e => setError(e.message));
   }, [compareRunId]);
 
-  const computePair = async () => {
-    if (!pairFwd || !pairRev) return;
-    setError(null);
-    try {
-      const res = await apiGet(`/api/experiments/pair?fwd=${encodeURIComponent(pairFwd)}&rev=${encodeURIComponent(pairRev)}`);
-      setPairResult(res);
-    } catch (e) {
-      setError(e.message);
+  useEffect(() => {
+    if (pairFwd && pairRev) {
+      apiGet(`/api/experiments/pair?fwd=${encodeURIComponent(pairFwd)}&rev=${encodeURIComponent(pairRev)}`)
+        .then(setPairResult)
+        .catch(() => {});
     }
-  };
+  }, [pairFwd, pairRev]);
 
-  const maxPerNodeP50 = Math.max(
-    10,
-    ...Object.values(reportA?.per_node || {}).map(s => s?.p50_ms || 0)
-  );
+  const filteredRuns = runs.filter(r => seriesFilter === 'ALL' || r.series === seriesFilter);
+  const txSummaryA = reportA?.tx_propagation?.summary;
+
+  const rangeRows = reportA
+    ? [
+        { label: 'LAN Propagation', stats: reportA.lan, color: '#38bdf8' },
+        { label: 'WAN Propagation', stats: reportA.wan, color: '#fbbf24' },
+        { label: 'Network-Wide', stats: reportA.network_wide, color: '#60a5fa' },
+        { label: 'Tx (hashtx)', stats: txSummaryA, color: '#a78bfa' },
+        ...Object.entries(reportA.per_node || {}).map(([n, st]) => ({
+          label: `Node · ${n}`,
+          stats: st,
+          color: n === 'node1' || n === 'node2' ? '#34d399' : '#fb923c',
+        })),
+      ]
+    : [];
 
   return (
     <div>
-      <h1>Experiment Analytics</h1>
-      <p className="small">
-        Telemetry latency analysis from <code>metrics.sqlite</code> via <code>deploy/analyze_baseline.py</code>:
-        LAN vs WAN propagation, per-node breakdown, tx propagation (`hashtx`), side-by-side run comparison, and paired skew cancellation.
-      </p>
-
-      <div className="row">
-        <button onClick={loadRuns}>Refresh Runs</button>
-        <label className="small">Run A:</label>
-        <select value={selectedRunId} onChange={e => setSelectedRunId(e.target.value)}>
-          <option value="">-- select run --</option>
-          {runs.map(r => <option key={r.run_id} value={r.run_id}>{r.run_id}</option>)}
-        </select>
-        <label className="small">Compare Run B:</label>
-        <select value={compareRunId} onChange={e => setCompareRunId(e.target.value)}>
-          <option value="">-- none --</option>
-          {runs.map(r => <option key={r.run_id} value={r.run_id}>{r.run_id}</option>)}
-        </select>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Past Telemetry Explorer</h1>
+          <p className="page-sub">Visual comparison across all historical experiment runs stored in SQLite.</p>
+        </div>
+        <div className="row" style={{ margin: 0 }}>
+          <button onClick={loadRuns}>Refresh Runs</button>
+          <Link to="/tests"><button className="primary">+ New Run</button></Link>
+        </div>
       </div>
 
-      {error && <div className="error">{error}</div>}
+      {error && <div className="error-banner">{error}</div>}
 
-      <h2>Recorded Runs ({runs.length})</h2>
-      <table className="table">
-        <thead>
-          <tr>
-            <th>run_id</th>
-            <th>origin</th>
-            <th>blocks</th>
-            <th>events</th>
-            <th>gaps</th>
-            <th>txs</th>
-            <th>mean (ms)</th>
-            <th>p50 (ms)</th>
-            <th>p95 (ms)</th>
-            <th>seed</th>
-          </tr>
-        </thead>
-        <tbody>
-          {runs.map(r => (
-            <tr
-              key={r.run_id}
-              className="clickable"
-              style={r.run_id === selectedRunId ? { background: '#192a35' } : undefined}
-              onClick={() => setSelectedRunId(r.run_id)}
-            >
-              <td className="mono">{r.run_id}</td>
-              <td>{r.origin_node || '—'}</td>
-              <td className="mono">{r.blocks}</td>
-              <td className="mono">{r.block_events}</td>
-              <td>
-                <span className={`badge ${r.block_gaps > 0 ? 'badge-fail' : 'badge-ok'}`}>
-                  {r.block_gaps}
-                </span>
-              </td>
-              <td className="mono">{r.unique_txs}</td>
-              <td className="mono">{r.block_stats?.mean_ms?.toFixed(2) ?? '—'}</td>
-              <td className="mono">{r.block_stats?.p50_ms?.toFixed(2) ?? '—'}</td>
-              <td className="mono">{r.block_stats?.p95_ms?.toFixed(2) ?? '—'}</td>
-              <td className="mono">{r.seed ?? '—'}</td>
-            </tr>
+      {/* Hero Multi-Run Explorer Chart */}
+      <div className="chart-card">
+        <div className="card-head" style={{ flexWrap: 'wrap' }}>
+          <div className="tabs">
+            {['ALL', 'E0', 'E1', 'E2', 'other'].map(s => (
+              <button key={s} className={`tab ${seriesFilter === s ? 'active' : ''}`} onClick={() => setSeriesFilter(s)}>
+                {s === 'ALL' ? `All (${runs.length})` : `${s} (${runs.filter(r => r.series === s).length})`}
+              </button>
+            ))}
+          </div>
+          <div className="row" style={{ margin: 0 }}>
+            <span className="small">Chart metric:</span>
+            <select value={chartMetric} onChange={e => setChartMetric(e.target.value)}>
+              <option value="wan_p50">WAN Block p50 (ms)</option>
+              <option value="wan_p95">WAN Block p95 (ms)</option>
+              <option value="lan_p50">LAN Block p50 (ms)</option>
+              <option value="tx_p50">Tx (hashtx) p50 (ms)</option>
+              <option value="weight">Avg Block Weight (WU)</option>
+            </select>
+          </div>
+        </div>
+
+        <CrossRunBarSvg
+          runs={filteredRuns}
+          metric={chartMetric}
+          selectedRunId={selectedRunId}
+          onSelect={id => setSelectedRunId(id)}
+        />
+
+        <div className="row" style={{ margin: '6px 0 0', gap: 14 }}>
+          {Object.entries(SERIES_COLORS).map(([s, col]) => (
+            <span key={s} className="small" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <span style={{ width: 9, height: 9, borderRadius: 2, background: col, display: 'inline-block' }} />
+              {s}
+            </span>
           ))}
-        </tbody>
-      </table>
+        </div>
+      </div>
 
+      {/* Selected Run Spotlight */}
       {reportA && (
         <>
-          <h2>Run Report: <span className="mono">{reportA.run_id}</span></h2>
-          <div className="stat-grid">
-            <div className="card">
-              <div className="card-label">Anchor Node</div>
-              <div className="card-value">{reportA.anchor || '—'}</div>
-              <div className="small">git: <span className="mono">{reportA.meta?.git_revision?.slice(0, 9) || '—'}</span></div>
+          <div className="page-head" style={{ marginTop: 22, marginBottom: 12 }}>
+            <div className="row" style={{ margin: 0 }}>
+              <h2 style={{ margin: 0, fontSize: 18 }}>Run Spotlight: <span className="mono">{reportA.run_id}</span></h2>
+              <span className="badge badge-classical">{reportA.series}</span>
+              <span className="badge badge-dim mono">anchor: {reportA.anchor}</span>
             </div>
-            <div className="card">
-              <div className="card-label">LAN p50 / p95</div>
-              <div className="card-value">{fmtMs(reportA.lan?.p50_ms)}</div>
-              <div className="small">p95: {fmtMs(reportA.lan?.p95_ms)} (n={reportA.lan?.n ?? 0})</div>
+            <div className="tabs">
+              <button className={`tab ${subTab === 'dist' ? 'active' : ''}`} onClick={() => setSubTab('dist')}>Latency Ranges</button>
+              <button className={`tab ${subTab === 'timeline' ? 'active' : ''}`} onClick={() => setSubTab('timeline')}>Per-Block Timeline</button>
+              <button className={`tab ${subTab === 'compare' ? 'active' : ''}`} onClick={() => setSubTab('compare')}>Compare Runs</button>
+              <button className={`tab ${subTab === 'skew' ? 'active' : ''}`} onClick={() => setSubTab('skew')}>Paired Skew Cancel</button>
+              <button className={`tab ${subTab === 'allruns' ? 'active' : ''}`} onClick={() => setSubTab('allruns')}>All Runs Table</button>
             </div>
+          </div>
+
+          <div className="kpi-grid">
             <div className="card">
               <div className="card-label">WAN p50 / p95</div>
               <div className="card-value">{fmtMs(reportA.wan?.p50_ms)}</div>
-              <div className="small">p95: {fmtMs(reportA.wan?.p95_ms)} (n={reportA.wan?.n ?? 0})</div>
+              <div className="card-meta">p95 {fmtMs(reportA.wan?.p95_ms)} · n={reportA.wan?.n ?? 0}</div>
             </div>
             <div className="card">
-              <div className="card-label">Tx Propagation (hashtx)</div>
-              <div className="card-value">{fmtMs(reportA.tx_propagation?.p50_ms)}</div>
-              <div className="small">p95: {fmtMs(reportA.tx_propagation?.p95_ms)} (n={reportA.tx_propagation?.n ?? 0})</div>
+              <div className="card-label">LAN p50</div>
+              <div className="card-value">{fmtMs(reportA.lan?.p50_ms)}</div>
+              <div className="card-meta">p95 {fmtMs(reportA.lan?.p95_ms)} · n={reportA.lan?.n ?? 0}</div>
             </div>
             <div className="card">
-              <div className="card-label">Block Events / Gaps</div>
-              <div className="card-value">{reportA.total_block_events}</div>
-              <div className="small">gaps: {reportA.block_gaps}</div>
+              <div className="card-label">Tx (hashtx) p50</div>
+              <div className="card-value" style={{ color: 'var(--purple)' }}>{fmtMs(txSummaryA?.p50_ms)}</div>
+              <div className="card-meta">{reportA.tx_propagation ? `${reportA.tx_propagation.unique_txs} unique txs` : 'no tx telemetry'}</div>
+            </div>
+            <div className="card">
+              <div className="card-label">Avg Block Weight</div>
+              <div className="card-value">{reportA.block_stats ? `${Math.round(reportA.block_stats.avg_weight).toLocaleString()} WU` : '—'}</div>
+              <div className="card-meta">
+                {reportA.block_stats ? `${reportA.block_stats.avg_tx} tx/blk · ${reportA.block_stats.avg_size} B` : `${reportA.blocks?.length ?? 0} blocks`}
+              </div>
+            </div>
+            <div className="card">
+              <div className="card-label">ZMQ Integrity</div>
+              <div className="card-value" style={{ color: reportA.block_gaps === 0 ? 'var(--green)' : 'var(--red)' }}>
+                {reportA.block_gaps === 0 ? '0 Gaps' : `${reportA.block_gaps} Gaps`}
+              </div>
+              <div className="card-meta">{reportA.total_block_events} events</div>
             </div>
           </div>
 
-          <h3>Latency Breakdown</h3>
-          <table className="table">
-            <thead>
-              <tr><th>Scope</th><th>n</th><th>mean</th><th>p50</th><th>p90</th><th>p95</th><th>max</th><th>bar (p50)</th></tr>
-            </thead>
-            <tbody>
-              <StatsRow label="LAN" stats={reportA.lan} maxBar={Math.max(10, reportA.wan?.p50_ms || 30)} />
-              <StatsRow label="WAN" stats={reportA.wan} maxBar={Math.max(10, reportA.wan?.p50_ms || 30)} />
-              <StatsRow label="Network-wide" stats={reportA.network_wide} maxBar={Math.max(10, reportA.wan?.p50_ms || 30)} />
-              <StatsRow label="Tx (hashtx)" stats={reportA.tx_propagation} maxBar={Math.max(10, reportA.tx_propagation?.p50_ms || 30)} />
-            </tbody>
-          </table>
+          {subTab === 'dist' && (
+            <div className="chart-card">
+              <div className="card-head">
+                <h3 className="card-title">Percentile Distribution (`min` ─ `[p50 ● ━━ p95]` ─ `max`)</h3>
+                <span className="small">ms relative to mining origin</span>
+              </div>
+              <LatencyRangeSvg rows={rangeRows} />
+              <details className="disclosure">
+                <summary>Numeric Breakdown Table</summary>
+                <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
+                  <table className="table">
+                    <thead><tr><th>Scope</th><th>n</th><th>mean</th><th>min</th><th>p50</th><th>p90</th><th>p95</th><th>max</th></tr></thead>
+                    <tbody>
+                      {rangeRows.filter(r => r.stats).map(r => (
+                        <tr key={r.label}>
+                          <td><strong>{r.label}</strong></td>
+                          <td className="mono">{r.stats.n}</td>
+                          <td className="mono">{fmtMs(r.stats.mean_ms)}</td>
+                          <td className="mono">{fmtMs(r.stats.min_ms)}</td>
+                          <td className="mono">{fmtMs(r.stats.p50_ms)}</td>
+                          <td className="mono">{fmtMs(r.stats.p90_ms)}</td>
+                          <td className="mono">{fmtMs(r.stats.p95_ms)}</td>
+                          <td className="mono">{fmtMs(r.stats.max_ms)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </div>
+          )}
 
-          <h3>Per-Node Block Arrival Delta (relative to {reportA.anchor || 'anchor'})</h3>
-          <table className="table">
-            <thead>
-              <tr><th>Node</th><th>n</th><th>mean</th><th>p50</th><th>p90</th><th>p95</th><th>max</th><th>bar (p50)</th></tr>
-            </thead>
-            <tbody>
-              {Object.entries(reportA.per_node || {}).map(([n, st]) => (
-                <StatsRow key={n} label={n} stats={st} maxBar={maxPerNodeP50} />
-              ))}
-            </tbody>
-          </table>
+          {subTab === 'timeline' && (
+            <div className="chart-card">
+              <div className="card-head">
+                <h3 className="card-title">Block-by-Block Arrival Delay &amp; Weight</h3>
+                <span className="small">{reportA.blocks?.length ?? 0} blocks (hover bars for block detail)</span>
+              </div>
+              <BlockTimelineSvg blocks={reportA.blocks} />
+              <details className="disclosure">
+                <summary>Per-Block Arrivals Table</summary>
+                <div className="table-wrap" style={{ border: 'none' }}>
+                  <table className="table">
+                    <thead><tr><th>Height</th><th>Origin</th><th>Txs</th><th>Weight</th><th>node1</th><th>node2</th><th>node3</th><th>node4</th></tr></thead>
+                    <tbody>
+                      {(reportA.blocks || []).map((b, i) => (
+                        <tr key={b.block_id}>
+                          <td className="mono">#{b.height ?? i + 1}</td>
+                          <td className="mono">{b.origin || '—'}</td>
+                          <td className="mono">{b.tx_count ?? '—'}</td>
+                          <td className="mono">{b.weight ?? '—'}</td>
+                          {['node1', 'node2', 'node3', 'node4'].map(n => (
+                            <td key={n} className="mono small">
+                              {b.arrivals?.[n] != null ? `${b.arrivals[n]}ms` : '—'}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </div>
+          )}
 
-          {reportB && (
-            <>
-              <h2>Side-by-Side Comparison: {reportA.run_id} vs {reportB.run_id}</h2>
+          {subTab === 'compare' && (
+            <div className="chart-card">
+              <div className="card-head">
+                <h3 className="card-title">Side-by-Side Comparison</h3>
+                <div className="row" style={{ margin: 0 }}>
+                  <span className="small">Compare against:</span>
+                  <select value={compareRunId} onChange={e => setCompareRunId(e.target.value)}>
+                    <option value="">-- pick Run B --</option>
+                    {runs.map(r => <option key={r.run_id} value={r.run_id}>{r.run_id}</option>)}
+                  </select>
+                </div>
+              </div>
+              {!reportB ? (
+                <div className="small">Select Run B above to visualize differences vs <span className="mono">{reportA.run_id}</span>.</div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr><th>Metric</th><th>{reportA.run_id} p50</th><th>{reportB.run_id} p50</th><th>Δ p50</th><th>{reportA.run_id} p95</th><th>{reportB.run_id} p95</th><th>Δ p95</th></tr>
+                    </thead>
+                    <tbody>
+                      {[
+                        ['LAN Block', reportA.lan, reportB.lan],
+                        ['WAN Block', reportA.wan, reportB.wan],
+                        ['Network-wide', reportA.network_wide, reportB.network_wide],
+                        ['Tx (hashtx)', txSummaryA, reportB.tx_propagation?.summary],
+                      ].map(([label, a, b]) => {
+                        const dp50 = a?.p50_ms != null && b?.p50_ms != null ? b.p50_ms - a.p50_ms : null;
+                        const dp95 = a?.p95_ms != null && b?.p95_ms != null ? b.p95_ms - a.p95_ms : null;
+                        return (
+                          <tr key={label}>
+                            <td><strong>{label}</strong></td>
+                            <td className="mono">{fmtMs(a?.p50_ms)}</td>
+                            <td className="mono">{fmtMs(b?.p50_ms)}</td>
+                            <td className="mono">
+                              {dp50 == null ? '—' : (
+                                <span className={`badge ${dp50 <= 0 ? 'badge-ok' : 'badge-warn'}`}>
+                                  {dp50 >= 0 ? '+' : ''}{dp50.toFixed(2)} ms
+                                </span>
+                              )}
+                            </td>
+                            <td className="mono">{fmtMs(a?.p95_ms)}</td>
+                            <td className="mono">{fmtMs(b?.p95_ms)}</td>
+                            <td className="mono">
+                              {dp95 == null ? '—' : `${dp95 >= 0 ? '+' : ''}${dp95.toFixed(2)} ms`}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {subTab === 'skew' && (
+            <div className="chart-card">
+              <div className="card-head" style={{ flexWrap: 'wrap' }}>
+                <h3 className="card-title">Paired Forward / Reverse Skew Cancellation</h3>
+                <div className="row" style={{ margin: 0 }}>
+                  <select value={pairFwd} onChange={e => setPairFwd(e.target.value)}>
+                    {runs.map(r => <option key={r.run_id} value={r.run_id}>Fwd: {r.run_id}</option>)}
+                  </select>
+                  <select value={pairRev} onChange={e => setPairRev(e.target.value)}>
+                    {runs.map(r => <option key={r.run_id} value={r.run_id}>Rev: {r.run_id}</option>)}
+                  </select>
+                </div>
+              </div>
+              {pairResult ? <SkewVectorSvg pair={pairResult} /> : <div className="small">Select two opposite-origin runs.</div>}
+            </div>
+          )}
+
+          {subTab === 'allruns' && (
+            <div className="table-wrap">
               <table className="table">
                 <thead>
-                  <tr>
-                    <th>Metric</th>
-                    <th>{reportA.run_id} p50</th>
-                    <th>{reportB.run_id} p50</th>
-                    <th>Δ p50 (B - A)</th>
-                    <th>{reportA.run_id} p95</th>
-                    <th>{reportB.run_id} p95</th>
-                    <th>Δ p95 (B - A)</th>
-                  </tr>
+                  <tr><th>Run ID</th><th>Series</th><th>Origin</th><th>Blocks</th><th>Txs</th><th>WAN p50</th><th>LAN p50</th><th>Tx p50</th><th>Avg Weight</th></tr>
                 </thead>
                 <tbody>
-                  {[
-                    ['LAN', reportA.lan, reportB.lan],
-                    ['WAN', reportA.wan, reportB.wan],
-                    ['Network-wide', reportA.network_wide, reportB.network_wide],
-                    ['Tx (hashtx)', reportA.tx_propagation, reportB.tx_propagation],
-                  ].map(([label, a, b]) => {
-                    const dp50 = a?.p50_ms != null && b?.p50_ms != null ? b.p50_ms - a.p50_ms : null;
-                    const dp95 = a?.p95_ms != null && b?.p95_ms != null ? b.p95_ms - a.p95_ms : null;
-                    return (
-                      <tr key={label}>
-                        <td><strong>{label}</strong></td>
-                        <td className="mono">{fmtMs(a?.p50_ms)}</td>
-                        <td className="mono">{fmtMs(b?.p50_ms)}</td>
-                        <td className="mono">{dp50 == null ? '—' : `${dp50 >= 0 ? '+' : ''}${dp50.toFixed(2)} ms`}</td>
-                        <td className="mono">{fmtMs(a?.p95_ms)}</td>
-                        <td className="mono">{fmtMs(b?.p95_ms)}</td>
-                        <td className="mono">{dp95 == null ? '—' : `${dp95 >= 0 ? '+' : ''}${dp95.toFixed(2)} ms`}</td>
-                      </tr>
-                    );
-                  })}
+                  {filteredRuns.map(r => (
+                    <tr
+                      key={r.run_id}
+                      className={`clickable ${r.run_id === selectedRunId ? 'selected' : ''}`}
+                      onClick={() => { setSelectedRunId(r.run_id); setSubTab('dist'); }}
+                    >
+                      <td className="mono"><strong>{r.run_id}</strong></td>
+                      <td><span className="badge badge-dim">{r.series}</span></td>
+                      <td className="mono small">{r.origin_node || '—'}</td>
+                      <td className="mono">{r.blocks}</td>
+                      <td className="mono">{r.unique_txs}</td>
+                      <td className="mono">{fmtMs(r.wan?.p50_ms)}</td>
+                      <td className="mono">{fmtMs(r.lan?.p50_ms)}</td>
+                      <td className="mono">{fmtMs(r.tx?.p50_ms)}</td>
+                      <td className="mono">{r.block_stats?.avg_weight ? `${Math.round(r.block_stats.avg_weight)} WU` : '—'}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
-            </>
+            </div>
           )}
         </>
-      )}
-
-      <h2>Paired Skew-Cancelled WAN One-Way Latency</h2>
-      <div className="form-grid">
-        <div className="field">
-          <label>Forward Run (Origin A -&gt; B)</label>
-          <select value={pairFwd} onChange={e => setPairFwd(e.target.value)}>
-            <option value="">-- select run --</option>
-            {runs.map(r => <option key={r.run_id} value={r.run_id}>{r.run_id} ({r.origin_node || '?'})</option>)}
-          </select>
-        </div>
-        <div className="field">
-          <label>Reverse Run (Origin B -&gt; A)</label>
-          <select value={pairRev} onChange={e => setPairRev(e.target.value)}>
-            <option value="">-- select run --</option>
-            {runs.map(r => <option key={r.run_id} value={r.run_id}>{r.run_id} ({r.origin_node || '?'})</option>)}
-          </select>
-        </div>
-      </div>
-      <button onClick={computePair} disabled={!pairFwd || !pairRev}>Compute Paired One-Way Latency</button>
-
-      {pairResult && (
-        <div className="stat-grid" style={{ marginTop: 12 }}>
-          <div className="card">
-            <div className="card-label">True One-Way p50</div>
-            <div className="card-value">{fmtMs(pairResult.true_one_way_p50_ms)}</div>
-            <div className="small">mean: {fmtMs(pairResult.true_one_way_mean_ms)}</div>
-          </div>
-          <div className="card">
-            <div className="card-label">Forward ({pairResult.origin_a} -&gt; {pairResult.origin_b})</div>
-            <div className="card-value">{fmtMs(pairResult.fwd_p50_ms)}</div>
-            <div className="small">mean: {fmtMs(pairResult.fwd_mean_ms)} (n={pairResult.forward_n})</div>
-          </div>
-          <div className="card">
-            <div className="card-label">Reverse ({pairResult.origin_b} -&gt; {pairResult.origin_a})</div>
-            <div className="card-value">{fmtMs(pairResult.rev_p50_ms)}</div>
-            <div className="small">mean: {fmtMs(pairResult.rev_mean_ms)} (n={pairResult.reverse_n})</div>
-          </div>
-          <div className="card">
-            <div className="card-label">Estimated Clock Skew</div>
-            <div className="card-value">{fmtMs(pairResult.est_skew_ms)}</div>
-            <div className="small">skew-cancelled `(fwd + rev) / 2`</div>
-          </div>
-        </div>
       )}
     </div>
   );

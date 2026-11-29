@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { rpc } from '../api';
 import { useSelectedNode } from '../nodeStore';
+import NodeRpcHeader from '../components/NodeRpcHeader';
 
 export default function Console() {
   const selectedNode = useSelectedNode();
@@ -20,16 +21,31 @@ export default function Console() {
 
   return (
     <div>
-      <h1>Raw RPC console <span className="badge badge-classical">{selectedNode}</span></h1>
-      <p className="small">Run any RPC method BTQ Core exposes — see <code>btq-cli help</code> on the VM for the full list.</p>
-      <div className="row">
-        <input placeholder="method e.g. getblockchaininfo" value={method} onChange={e => setMethod(e.target.value)} />
-        <input placeholder="wallet (optional)" value={wallet} onChange={e => setWallet(e.target.value)} />
+      <NodeRpcHeader title="Node RPC Inspector" sub={`Execute raw btq-cli JSON-RPC commands on ${selectedNode}.`} />
+      <div className="form-grid">
+        <div className="field">
+          <label>RPC Method</label>
+          <input placeholder="getblockchaininfo" value={method} onChange={e => setMethod(e.target.value)} className="mono" />
+        </div>
+        <div className="field">
+          <label>Wallet (optional)</label>
+          <input placeholder="e.g. retail_modern" value={wallet} onChange={e => setWallet(e.target.value)} className="mono" />
+        </div>
+        <div className="field">
+          <label>JSON Parameters Array</label>
+          <input value={paramsText} onChange={e => setParamsText(e.target.value)} className="mono" />
+        </div>
+        <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
+          <button className="primary" onClick={run}>Execute RPC</button>
+        </div>
       </div>
-      <textarea rows={3} value={paramsText} onChange={e => setParamsText(e.target.value)} className="mono" style={{width: '100%'}} />
-      <button onClick={run}>Run</button>
-      {error && <div className="error">{error}</div>}
-      {result !== null && <pre className="mono">{JSON.stringify(result, null, 2)}</pre>}
+
+      {error && <div className="error-banner">{error}</div>}
+      {result !== null && (
+        <div className="card">
+          <pre className="mono small" style={{ margin: 0, overflow: 'auto' }}>{JSON.stringify(result, null, 2)}</pre>
+        </div>
+      )}
     </div>
   );
 }

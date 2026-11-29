@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiGet, rpc } from '../api';
+import { StackedBar } from '../components/Charts';
 
 const NODES = ['node1', 'node2', 'node3', 'node4'];
 
@@ -36,114 +37,95 @@ export default function Mempool() {
 
   const counts = NODES.map(n => data?.nodes?.[n]?.count ?? null).filter(c => c !== null);
   const parityOk = counts.length === NODES.length && new Set(counts).size <= 1;
+  const filteredTxs = (data?.txs || []).filter(t => !filter || t.txid.toLowerCase().includes(filter.toLowerCase()));
 
-  const filteredTxs = (data?.txs || []).filter(t =>
-    !filter || t.txid.toLowerCase().includes(filter.toLowerCase())
-  );
+  const decodedScripts = (decoded?.raw?.vout || []).reduce((acc, v) => {
+    const tp = v.scriptPubKey?.type || 'unknown';
+    acc[tp] = (acc[tp] || 0) + 1;
+    return acc;
+  }, {});
 
   return (
     <div>
-      <h1>Live Cluster Mempool</h1>
-      <p className="small">
-        Mempool inventory and transaction parity across all 4 nodes (`node1`–`node4`).
-      </p>
-
-      <div className="row">
-        <button onClick={load} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh Mempool'}</button>
-        <input
-          placeholder="Filter by txid"
-          value={filter}
-          onChange={e => setFilter(e.target.value)}
-          className="mono"
-          style={{ width: 280 }}
-        />
-        {data && (
-          <span className={`badge ${parityOk ? 'badge-ok' : 'badge-warn'}`}>
-            {parityOk ? `PARITY OK (${counts[0] ?? 0} txs)` : 'COUNTS DIFFER ACROSS NODES'}
-          </span>
-        )}
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Live Cluster Mempool</h1>
+          <p className="page-sub">Unconfirmed transaction parity and fee rates across all 4 nodes.</p>
+        </div>
+        <div className="row" style={{ margin: 0 }}>
+          {data && (
+            <span className={`badge ${parityOk ? 'badge-ok' : 'badge-warn'}`}>
+              {parityOk ? `PARITY OK (${counts[0] ?? 0} txs)` : 'COUNTS DIFFER'}
+            </span>
+          )}
+          <input placeholder="Filter txid…" value={filter} onChange={e => setFilter(e.target.value)} className="mono" style={{ width: 220 }} />
+          <button className="primary" onClick={load} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
+        </div>
       </div>
 
-      {error && <div className="error">{error}</div>}
+      {error && <div className="error-banner">{error}</div>}
 
-      <div className="node-grid">
+      <div className="kpi-grid">
         {NODES.map(n => {
           const nd = data?.nodes?.[n];
           const info = nd?.info;
           return (
             <div key={n} className="card">
-              <div className="row" style={{ margin: '0 0 6px 0', justifyContent: 'space-between' }}>
-                <strong className="mono">{n}</strong>
-                {nd?.error
-                  ? <span className="badge badge-fail">ERR</span>
-                  : <span className="badge badge-ok">{nd?.count ?? 0} txs</span>}
+              <div className="card-head" style={{ marginBottom: 4 }}>
+                <span className="card-label mono">{n}</span>
+                {nd?.error ? <span className="badge badge-fail">ERR</span> : <span className="badge badge-ok">{nd?.count ?? 0} txs</span>}
               </div>
-              {nd?.error && <div className="small error">{nd.error}</div>}
-              {info && (
-                <div className="small">
-                  <div>bytes: <span className="mono">{info.bytes}</span> · usage: <span className="mono">{info.usage}</span> B</div>
-                  <div>minfee: <span className="mono">{info.mempoolminfee}</span> BTQ/kvB</div>
-                  <div>unbroadcast: <span className="mono">{info.unbroadcastcount ?? 0}</span></div>
-                </div>
-              )}
+              <div className="card-value">{nd?.count ?? 0}</div>
+              <div className="card-meta mono">
+                {info ? `${info.bytes} B · min ${info.mempoolminfee}` : nd?.error || '—'}
+              </div>
             </div>
           );
         })}
       </div>
 
-      <h2>Transactions in Mempool ({filteredTxs.length})</h2>
-      <table className="table">
-        <thead>
-          <tr>
-            <th>txid</th>
-            <th>vsize</th>
-            <th>weight</th>
-            <th>fee (BTQ)</th>
-            <th>sat/vB</th>
-            <th>nodes</th>
-            <th>seen</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filteredTxs.length === 0 && (
-            <tr><td colSpan={7} className="small">Mempool is currently empty.</td></tr>
-          )}
-          {filteredTxs.map(t => {
-            const satVb = t.vsize && t.fee_btq != null ? ((t.fee_btq * 1e8) / t.vsize).toFixed(2) : '—';
-            return (
-              <tr key={t.txid} className="clickable" onClick={() => inspectTx(t)}>
-                <td className="mono truncate">{t.txid}</td>
-                <td className="mono">{t.vsize ?? '—'}</td>
-                <td className="mono">{t.weight ?? '—'}</td>
-                <td className="mono">{t.fee_btq != null ? t.fee_btq.toFixed(8) : '—'}</td>
-                <td className="mono">{satVb}</td>
-                <td>
-                  {(t.nodes || []).map(n => (
-                    <span key={n} className="badge badge-ok" style={{ marginRight: 4 }}>{n}</span>
-                  ))}
-                </td>
-                <td className="small">{t.time ? new Date(t.time * 1000).toLocaleTimeString() : '—'}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr><th>Txid</th><th>vSize</th><th>Weight</th><th>Fee (BTQ)</th><th>sat/vB</th><th>Nodes Holding</th><th>Seen</th></tr>
+          </thead>
+          <tbody>
+            {filteredTxs.length === 0 && (
+              <tr><td colSpan={7} className="small">Mempool is currently empty. Broadcast a transaction in Create Transaction to see live propagation.</td></tr>
+            )}
+            {filteredTxs.map(t => {
+              const satVb = t.vsize && t.fee_btq != null ? ((t.fee_btq * 1e8) / t.vsize).toFixed(2) : '—';
+              return (
+                <tr key={t.txid} className="clickable" onClick={() => inspectTx(t)}>
+                  <td className="mono truncate">{t.txid}</td>
+                  <td className="mono">{t.vsize ?? '—'}</td>
+                  <td className="mono">{t.weight ?? '—'}</td>
+                  <td className="mono">{t.fee_btq != null ? t.fee_btq.toFixed(8) : '—'}</td>
+                  <td className="mono">{satVb}</td>
+                  <td>
+                    {(t.nodes || []).map(n => (
+                      <span key={n} className="badge badge-ok" style={{ marginRight: 4 }}>{n}</span>
+                    ))}
+                  </td>
+                  <td className="small">{t.time ? new Date(t.time * 1000).toLocaleTimeString() : '—'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
 
       {decoded && (
-        <div className="panel">
-          <h3>Decoded Mempool Transaction (via {decoded.srcNode})</h3>
-          <div className="small mono" style={{ marginBottom: 8 }}>
-            {(decoded.raw?.vout || []).map((v, i) => (
-              <div key={i} className={v.scriptPubKey?.type === 'witness_v2_p2mr' ? 'row-pqc' : ''}>
-                vout {i}: {v.value} BTQ —{' '}
-                <span className={`badge ${v.scriptPubKey?.type === 'witness_v2_p2mr' ? 'badge-pqc' : 'badge-classical'}`}>
-                  {v.scriptPubKey?.type || 'unknown'}
-                </span>
-              </div>
-            ))}
+        <div className="card" style={{ marginTop: 16 }}>
+          <div className="card-head">
+            <h3 className="card-title">Transaction Inspector ({decoded.srcNode})</h3>
+            <button onClick={() => setDecoded(null)}>Close</button>
           </div>
-          <pre className="mono small">{JSON.stringify(decoded.raw, null, 2)}</pre>
-          <button onClick={() => setDecoded(null)}>Close</button>
+          <StackedBar items={decodedScripts} />
+          <details className="disclosure">
+            <summary>Raw Decoded JSON</summary>
+            <pre className="mono">{JSON.stringify(decoded.raw, null, 2)}</pre>
+          </details>
         </div>
       )}
     </div>

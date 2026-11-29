@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { apiGet, apiPost } from '../api';
+import { StackedBar } from '../components/Charts';
 
 export default function Wallets() {
   const [wallets, setWallets] = useState([]);
   const [addrType, setAddrType] = useState('mixed');
   const [scale, setScale] = useState(1.0);
   const [seed, setSeed] = useState(7);
+  const [showSetup, setShowSetup] = useState(false);
   const [jobLogs, setJobLogs] = useState([]);
   const [jobStatus, setJobStatus] = useState(null);
   const [err, setErr] = useState(null);
@@ -49,100 +51,120 @@ export default function Wallets() {
 
   return (
     <div>
-      <h1>Role Wallets, Balances & UTXO Pool</h1>
-      {err && <div className="error">{err}</div>}
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Role Wallets &amp; UTXO Pools</h1>
+          <p className="page-sub">Confirmed balances, script distributions, and denomination tiers per role wallet.</p>
+        </div>
+        <div className="row" style={{ margin: 0 }}>
+          <button onClick={() => setShowSetup(s => !s)}>{showSetup ? 'Hide Fan-Out Tool' : 'Fan-Out / Top Up UTXOs'}</button>
+          <button className="primary" onClick={load}>Refresh</button>
+        </div>
+      </div>
 
-      <div className="stat-grid">
+      {err && <div className="error-banner">{err}</div>}
+
+      <div className="kpi-grid">
         <div className="card">
           <div className="card-label">Role Wallets</div>
           <div className="card-value">{roleWallets.length}</div>
+          <div className="card-meta">Retail · Exchange · Legacy</div>
         </div>
         <div className="card">
-          <div className="card-label">Confirmed Role UTXOs</div>
+          <div className="card-label">Confirmed UTXOs</div>
           <div className="card-value">{totalRoleUtxos}</div>
+          <div className="card-meta">Ready for workload emission</div>
         </div>
         <div className="card">
-          <div className="card-label">Confirmed Role Balance</div>
-          <div className="card-value">{totalRoleBtq.toFixed(4)} BTQ</div>
+          <div className="card-label">Role Pool Balance</div>
+          <div className="card-value">{totalRoleBtq.toFixed(2)} BTQ</div>
+          <div className="card-meta">Across 4 cluster nodes</div>
         </div>
       </div>
 
-      <h2>UTXO Fan-Out (`tx_workload.py setup`)</h2>
-      <div className="form-grid">
-        <div className="field">
-          <label>Address Profile</label>
-          <select value={addrType} onChange={e => setAddrType(e.target.value)}>
-            <option value="mixed">mixed (E1 mainnet profile)</option>
-            <option value="p2mr">p2mr (E2 Dilithium5)</option>
-            <option value="bech32">bech32</option>
-            <option value="bech32m">bech32m (P2TR)</option>
-            <option value="p2sh-segwit">p2sh-segwit</option>
-            <option value="legacy">legacy (P2PKH)</option>
-          </select>
+      {showSetup && (
+        <div className="chart-card">
+          <div className="card-head">
+            <h3 className="card-title">UTXO Fan-Out (`tx_workload.py setup`)</h3>
+          </div>
+          <div className="form-grid" style={{ marginBottom: 10 }}>
+            <div className="field">
+              <label>Address Profile</label>
+              <select value={addrType} onChange={e => setAddrType(e.target.value)}>
+                <option value="mixed">mixed (E1 mainnet profile)</option>
+                <option value="p2mr">p2mr (E2 Dilithium5)</option>
+                <option value="bech32">bech32</option>
+                <option value="bech32m">bech32m (P2TR)</option>
+                <option value="p2sh-segwit">p2sh-segwit</option>
+                <option value="legacy">legacy (P2PKH)</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>Pool Scale</label>
+              <input type="number" step="0.5" min="0.5" max="5" value={scale} onChange={e => setScale(Number(e.target.value))} />
+            </div>
+            <div className="field">
+              <label>Seed</label>
+              <input type="number" value={seed} onChange={e => setSeed(Number(e.target.value))} />
+            </div>
+            <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
+              <button className="primary" onClick={runFanOut} disabled={jobStatus === 'running'}>
+                {jobStatus === 'running' ? 'Funding UTXOs…' : 'Start Fan-Out'}
+              </button>
+            </div>
+          </div>
+          {jobLogs.length > 0 && <div className="logbox">{jobLogs.join('\n')}</div>}
         </div>
-        <div className="field">
-          <label>Pool Scale Factor</label>
-          <input type="number" step="0.5" min="0.5" max="5" value={scale} onChange={e => setScale(Number(e.target.value))} />
-        </div>
-        <div className="field">
-          <label>Seed</label>
-          <input type="number" value={seed} onChange={e => setSeed(Number(e.target.value))} />
-        </div>
-        <div className="field" style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
-          <button onClick={runFanOut} disabled={jobStatus === 'running'}>
-            {jobStatus === 'running' ? 'Funding UTXOs…' : 'Top Up / Fan Out UTXOs'}
-          </button>
-          <button onClick={load}>Refresh</button>
-        </div>
-      </div>
-
-      {jobLogs.length > 0 && (
-        <div className="logbox">{jobLogs.join('\n')}</div>
       )}
 
-      <h2>Active Role Wallets</h2>
-      <table className="table">
-        <thead>
-          <tr><th>Node / Wallet</th><th>Confirmed BTQ</th><th>Unconf</th><th>UTXOs</th><th>Script Breakdown</th><th>Denomination Tiers</th></tr>
-        </thead>
-        <tbody>
-          {roleWallets.map(w => (
-            <tr key={`${w.host}/${w.wallet}`}>
-              <td className="mono"><strong>{w.host}/{w.wallet}</strong></td>
-              <td>{(w.confirmed_btq ?? 0).toFixed(4)}</td>
-              <td>{(w.unconfirmed_balance ?? 0).toFixed(4)}</td>
-              <td>{w.utxos}</td>
-              <td>
-                {Object.entries(w.by_kind || {}).map(([k, v]) => (
-                  <span key={k} className={`badge ${k === 'p2mr' ? 'badge-pqc' : 'badge-classical'}`} style={{ marginRight: 4 }}>
-                    {k}:{v}
-                  </span>
-                ))}
-              </td>
-              <td className="mono small">
-                {Object.entries(w.by_tier || {}).map(([k, v]) => `${k.split('_')[0]}:${v}`).join(' · ')}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="grid-2" style={{ marginBottom: 18 }}>
+        {roleWallets.map(w => (
+          <div key={`${w.host}/${w.wallet}`} className="card">
+            <div className="card-head">
+              <div>
+                <strong className="mono">{w.host} / {w.wallet}</strong>
+              </div>
+              <span className="badge badge-classical">{w.utxos} UTXOs · {(w.confirmed_btq ?? 0).toFixed(3)} BTQ</span>
+            </div>
 
-      <h2>Miner & Legacy Pool Wallets</h2>
-      <table className="table">
-        <thead><tr><th>Node / Wallet</th><th>Role</th><th>Confirmed BTQ</th><th>Immature BTQ</th><th>UTXOs</th><th>Txs</th></tr></thead>
-        <tbody>
-          {otherWallets.map(w => (
-            <tr key={`${w.host}/${w.wallet}`}>
-              <td className="mono">{w.host}/{w.wallet}</td>
-              <td>{w.role}</td>
-              <td>{w.error ? <span className="error">{w.error}</span> : (w.confirmed_btq ?? 0).toFixed(4)}</td>
-              <td>{(w.immature_balance ?? 0).toFixed(4)}</td>
-              <td>{w.utxos ?? '—'}</td>
-              <td>{w.txcount ?? '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            <div style={{ marginBottom: 10 }}>
+              <StackedBar items={w.by_kind || {}} total={w.utxos || 0} />
+            </div>
+
+            <div className="row" style={{ margin: '6px 0 0' }}>
+              {Object.entries(w.by_tier || {}).map(([k, v]) => (
+                <span key={k} className="badge badge-dim mono">
+                  {k.split('_')[0]}: {v}
+                </span>
+              ))}
+              {w.unconfirmed_balance > 0 && (
+                <span className="badge badge-warn">unconf {w.unconfirmed_balance.toFixed(3)}</span>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <details className="disclosure">
+        <summary>Miner &amp; Legacy Utility Wallets ({otherWallets.length})</summary>
+        <div className="table-wrap" style={{ border: 'none' }}>
+          <table className="table">
+            <thead><tr><th>Node / Wallet</th><th>Role</th><th>Confirmed BTQ</th><th>Immature BTQ</th><th>UTXOs</th><th>Txs</th></tr></thead>
+            <tbody>
+              {otherWallets.map(w => (
+                <tr key={`${w.host}/${w.wallet}`}>
+                  <td className="mono">{w.host}/{w.wallet}</td>
+                  <td><span className="badge badge-dim">{w.role}</span></td>
+                  <td className="mono">{w.error ? <span className="badge badge-fail">{w.error}</span> : (w.confirmed_btq ?? 0).toFixed(4)}</td>
+                  <td className="mono">{(w.immature_balance ?? 0).toFixed(4)}</td>
+                  <td className="mono">{w.utxos ?? '—'}</td>
+                  <td className="mono">{w.txcount ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </div>
   );
 }
