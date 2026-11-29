@@ -10,14 +10,17 @@ export default function Wallets() {
   const [showSetup, setShowSetup] = useState(false);
   const [jobLogs, setJobLogs] = useState([]);
   const [jobStatus, setJobStatus] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [err, setErr] = useState(null);
 
   const load = async () => {
+    setLoading(true);
     try {
       const data = await apiGet('/api/testbed/wallets');
       setWallets(data.wallets || []);
       setErr(null);
     } catch (e) { setErr(e.message); }
+    finally { setLoading(false); }
   };
 
   useEffect(() => { load(); }, []);
@@ -58,11 +61,16 @@ export default function Wallets() {
         </div>
         <div className="row" style={{ margin: 0 }}>
           <button onClick={() => setShowSetup(s => !s)}>{showSetup ? 'Hide Fan-Out Tool' : 'Fan-Out / Top Up UTXOs'}</button>
-          <button className="primary" onClick={load}>Refresh</button>
+          <button className="primary" onClick={load} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
         </div>
       </div>
 
       {err && <div className="error-banner">{err}</div>}
+      {loading && wallets.length === 0 && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <span className="small">Querying role wallets &amp; UTXOs across node1–node4…</span>
+        </div>
+      )}
 
       <div className="kpi-grid">
         <div className="card">
