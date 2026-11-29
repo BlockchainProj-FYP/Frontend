@@ -21,6 +21,7 @@ export default function TestRunner() {
   const [txRate, setTxRate] = useState(2.0);
   const [txType, setTxType] = useState('mixed');
   const [clockGateMs, setClockGateMs] = useState(15.0);
+  const [compete, setCompete] = useState(true);
 
   const [preflight, setPreflight] = useState(null);
   const [job, setJob] = useState(null);
@@ -99,7 +100,8 @@ export default function TestRunner() {
         txRate: Number(txRate),
         txType,
         clockGateMs: Number(clockGateMs),
-      }, `run_telemetry.py ${runId.trim()}`);
+        compete,
+      }, `run_telemetry.py ${runId.trim()}${compete ? ' --compete' : ''}`);
       setJob({ id: res.jobId, kind: 'telemetry', status: 'running', args: { runId: runId.trim() } });
       attachStream(res.jobId);
     } catch (e) {
@@ -175,7 +177,7 @@ export default function TestRunner() {
         </div>
         <div className="field">
           <label>Mean Interval (s)</label>
-          <input type="number" step="0.5" min={1} value={meanInterval} onChange={e => setMeanInterval(e.target.value)} />
+          <input type="number" step="0.1" min={0.2} value={meanInterval} onChange={e => setMeanInterval(e.target.value)} />
         </div>
         <div className="field">
           <label>Tx Rate (tx/s)</label>
@@ -190,6 +192,17 @@ export default function TestRunner() {
         <div className="field">
           <label>Clock Gate (ms)</label>
           <input type="number" step="1" min={1} value={clockGateMs} onChange={e => setClockGateMs(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Mining Race Mode</label>
+          <button
+            type="button"
+            className={compete ? 'primary' : ''}
+            style={{ width: '100%', justifyContent: 'center' }}
+            onClick={() => setCompete(c => !c)}
+          >
+            {compete ? '4-Node Compete (Forks ON)' : 'Sequential Scheduler'}
+          </button>
         </div>
       </div>
 

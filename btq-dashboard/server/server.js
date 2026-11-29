@@ -474,21 +474,24 @@ app.post('/api/experiments/run', (req, res) => {
       txRate = 4.0,
       txType = 'mixed',
       clockGateMs = 2.5,
+      compete = false,
     } = req.body;
     if (!runId || !VALID_ID.test(runId)) throw new Error('Valid runId is required (alphanumeric, _, -, .)');
     if (origin !== 'all' && !VALID_NODES.has(origin)) throw new Error('Invalid origin');
     if (!VALID_ADDR_TYPES.has(txType)) throw new Error('Invalid txType');
 
-    const job = startJob('telemetry_run', 'deploy/run_telemetry.py', [
+    const args = [
       runId,
       '--origin', origin,
       '--blocks', String(Math.max(1, Math.min(200, Number(blocks) || 15))),
       '--seed', String(Number(seed) || 7),
-      '--mean-interval', String(Math.max(0.2, Number(meanInterval) || 2.0)),
+      '--mean-interval', String(Math.max(0.15, Number(meanInterval) || 2.0)),
       '--tx-rate', String(Math.max(0, Number(txRate) || 0)),
       '--tx-type', txType,
       '--clock-gate-ms', String(Math.max(0.5, Number(clockGateMs) || 2.5)),
-    ]);
+    ];
+    if (compete) args.push('--compete');
+    const job = startJob('telemetry_run', 'deploy/run_telemetry.py', args);
     res.json({ jobId: job.id });
   } catch (e) { res.status(409).json({ error: e.message }); }
 });

@@ -180,11 +180,15 @@ export default function Analytics() {
               </div>
             </div>
             <div className="card">
-              <div className="card-label">ZMQ Integrity</div>
+              <div className="card-label">ZMQ &amp; Forks</div>
               <div className="card-value" style={{ color: reportA.block_gaps === 0 ? 'var(--green)' : 'var(--red)' }}>
-                {reportA.block_gaps === 0 ? '0 Gaps' : `${reportA.block_gaps} Gaps`}
+                {reportA.forks ? `${reportA.forks.accepted}/${reportA.forks.mined_total} Acc` : (reportA.block_gaps === 0 ? '0 Gaps' : `${reportA.block_gaps} Gaps`)}
               </div>
-              <div className="card-meta">{reportA.total_block_events} events</div>
+              <div className="card-meta">
+                {reportA.forks
+                  ? `${reportA.forks.unaccepted} unaccepted (${reportA.forks.stale_rate_pct}% stale) · ${reportA.block_gaps} gaps`
+                  : `${reportA.total_block_events} events`}
+              </div>
             </div>
           </div>
 
