@@ -113,8 +113,22 @@ setInterval(refreshBlockCache, 2500);
 
 app.get('/api/blocks', (req, res) => {
   const limit = Number(req.query.limit) || 20;
+  const slim = req.query.slim === '1';
   const heights = [...blockCache.keys()].sort((a, b) => b - a).slice(0, limit);
-  res.json({ tip: cachedTip, blocks: heights.map(h => blockCache.get(h)) });
+  const blocks = heights.map(h => {
+    const b = blockCache.get(h);
+    if (!slim || !b) return b;
+    return {
+      hash: b.hash,
+      height: b.height,
+      time: b.time,
+      nTx: b.nTx ?? b.tx?.length ?? 0,
+      size: b.size,
+      weight: b.weight,
+      difficulty: b.difficulty,
+    };
+  });
+  res.json({ tip: cachedTip, blocks });
 });
 
 app.get('/api/blocks/hash/:hash', (req, res) => {
@@ -277,7 +291,7 @@ app.post('/api/testbed/mine', async (req, res) => {
     const args = ['mine', '--node', node, '--blocks', String(count), '--seed', String(Number(seed) || 7)];
     if (address) args.push('--address', address);
     const result = await runPyJson('deploy/cluster_inspect.py', args, 120000);
-    refreshBlockCache();
+    await refreshBlockCache();
     logHistory({ timestamp: new Date().toISOString(), node, method: 'mine_blocks', params: { count, seed }, wallet: 'miner', status: 'ok', durationMs: Date.now() - start, result });
     res.json(result);
   } catch (e) {

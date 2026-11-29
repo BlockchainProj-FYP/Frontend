@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiGet, apiPost } from '../api';
+import { getCached, setCached } from '../cacheStore';
 
 const NODES = ['node1', 'node2', 'node3', 'node4'];
 
@@ -8,17 +9,22 @@ export default function Mining() {
   const [blocksCount, setBlocksCount] = useState(1);
   const [seed, setSeed] = useState(7);
   const [address, setAddress] = useState('');
-  const [chain, setChain] = useState({ tip: null, blocks: [] });
+  const [chain, setChain] = useState(() => getCached('mining_chain', { tip: null, blocks: [] }));
+  const [loading, setLoading] = useState(false);
   const [mining, setMining] = useState(false);
   const [lastMined, setLastMined] = useState(null);
   const [error, setError] = useState(null);
 
   const loadBlocks = async () => {
+    setLoading(true);
     try {
-      const data = await apiGet('/api/blocks?limit=15');
-      setChain(data);
+      const data = await apiGet('/api/blocks?limit=15&slim=1');
+      setChain(setCached('mining_chain', data));
+      setError(null);
     } catch (e) {
       setError(e.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -43,6 +49,9 @@ export default function Mining() {
     }
   };
 
+  const head = chain.blocks?.[0];
+  const tipHeight = head?.height ?? (typeof chain.tip === 'number' && chain.tip >= 0 ? chain.tip : '—');
+
   return (
     <div>
       <div className="page-head">
@@ -50,19 +59,21 @@ export default function Mining() {
           <h1 className="page-title">Mining Control</h1>
           <p className="page-sub">Generate regtest blocks from any cluster node or distribute with PRNG selection.</p>
         </div>
-        <button onClick={loadBlocks} disabled={mining}>Refresh Chain</button>
+        <button onClick={loadBlocks} disabled={mining || loading}>
+          {loading ? 'Refreshing…' : 'Refresh Chain'}
+        </button>
       </div>
 
       <div className="kpi-grid">
         <div className="card">
           <div className="card-label">Chain Height</div>
-          <div className="card-value mono">#{chain.tip ? chain.tip.blocks : '—'}</div>
-          <div className="card-meta mono truncate">{chain.tip ? chain.tip.bestblockhash : ''}</div>
+          <div className="card-value mono">#{tipHeight}</div>
+          <div className="card-meta mono truncate" title={head?.hash}>{head?.hash || 'Loading tip…'}</div>
         </div>
         <div className="card">
-          <div className="card-label">Network Mode</div>
-          <div className="card-value">{chain.tip ? chain.tip.chain : 'regtest'}</div>
-          <div className="card-meta">diff {chain.tip ? chain.tip.difficulty : '—'}</div>
+          <div className="card-label">Latest Block</div>
+          <div className="card-value">{head ? `${head.nTx ?? 0} txs · ${head.size ?? 0} B` : '—'}</div>
+          <div className="card-meta mono">regtest · diff {head?.difficulty ?? '—'}</div>
         </div>
       </div>
 
@@ -81,7 +92,7 @@ export default function Mining() {
         <div className="form-grid" style={{ border: 'none', padding: 0, marginBottom: 12 }}>
           <div className="field">
             <label>Blocks to Mine</label>
-            <input type="number" min={1} max={200} value={blocksCount} onChange={e => setBlocksCount(e.target.value)} />
+            <input type="number" min={1} max={100} value={blocksCount} onChange={e => setBlocksCount(e.target.value)} />
           </div>
           <div className="field">
             <label>PRNG Seed (Random mode)</label>
@@ -93,9 +104,14 @@ export default function Mining() {
           </div>
         </div>
 
-        <button className="primary" onClick={mine} disabled={mining}>
-          {mining ? 'Mining…' : `Mine ${blocksCount || 1} Block(s) on ${node}`}
-        </button>
+        <div className="row" style={{ margin: 0 }}>
+          <button className="primary" onClick={mine} disabled={mining}>
+            {mining ? `Mining ${blocksCount || 1} block(s)…` : `Mine ${blocksCount || 1} Block(s) on ${node}`}
+          </button>
+          {[1, 5, 10].map(n => (
+            <button key={n} onClick={() => setBlocksCount(n)} disabled={mining}>+{n}</button>
+          ))}
+        </div>
       </div>
 
       {error && <div className="error-banner">{error}</div>}
@@ -128,7 +144,7 @@ export default function Mining() {
           <div key={b.hash} className="chain-block">
             <div className="row" style={{ margin: '0 0 4px', justifyContent: 'space-between' }}>
               <span className="chain-block-height">#{b.height}</span>
-              <span className="badge badge-dim">{b.nTx ?? b.tx?.length ?? '?'} tx</span>
+              <span className="badge badge-dim">{b.nTx ?? 0} tx</span>
             </div>
             <div className="small mono truncate">{b.hash}</div>
             <div className="small" style={{ marginTop: 4 }}>{b.size} B · {new Date(b.time * 1000).toLocaleTimeString()}</div>
