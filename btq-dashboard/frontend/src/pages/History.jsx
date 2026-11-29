@@ -20,12 +20,13 @@ export default function History() {
         <button onClick={load}>Refresh</button>
       </div>
       <table className="table">
-        <thead><tr><th>time</th><th>method</th><th>wallet</th><th>status</th><th>ms</th></tr></thead>
+        <thead><tr><th>time</th><th>node</th><th>method</th><th>wallet</th><th>status</th><th>ms</th></tr></thead>
         <tbody>
           {filtered.map((e, i) => (
             <React.Fragment key={i}>
               <tr className="clickable" onClick={() => setOpen(open === i ? null : i)}>
                 <td className="small">{new Date(e.timestamp).toLocaleTimeString()}</td>
+                <td className="mono">{e.node || 'node1'}</td>
                 <td className="mono">{e.method}</td>
                 <td>{e.wallet || '—'}</td>
                 <td className={e.status === 'ok' ? 'ok' : 'error'}>{e.status}</td>
@@ -33,7 +34,7 @@ export default function History() {
               </tr>
               {open === i && (
                 <tr>
-                  <td colSpan={5}>
+                  <td colSpan={6}>
                     <pre className="mono small">{JSON.stringify(e.params)}</pre>
                     <pre className="mono small">{JSON.stringify(e.result ?? e.error, null, 2)}</pre>
                   </td>

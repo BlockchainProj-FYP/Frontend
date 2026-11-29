@@ -1,26 +1,36 @@
 import { useEffect, useState } from 'react';
 import { rpc } from '../api';
+import { useSelectedNode } from '../nodeStore';
 
 export default function Transactions() {
+  const selectedNode = useSelectedNode();
   const [wallets, setWallets] = useState([]);
   const [wallet, setWallet] = useState('');
   const [txs, setTxs] = useState([]);
   const [decoded, setDecoded] = useState(null);
 
-  useEffect(() => { rpc('listwallets').then(w => { setWallets(w); if (w[0]) setWallet(w[0]); }); }, []);
-  useEffect(() => { if (wallet) load(); }, [wallet]);
+  useEffect(() => {
+    setDecoded(null);
+    setTxs([]);
+    rpc('listwallets', [], null, selectedNode).then(w => {
+      setWallets(w);
+      setWallet(w[0] || '');
+    });
+  }, [selectedNode]);
 
-  const load = async () => setTxs((await rpc('listtransactions', ['*', 30], wallet)).reverse());
+  useEffect(() => { if (wallet) load(); }, [wallet, selectedNode]);
+
+  const load = async () => setTxs((await rpc('listtransactions', ['*', 30], wallet, selectedNode)).reverse());
 
   const inspect = async (txid) => {
-    const tx = await rpc('gettransaction', [txid], wallet);
-    const dec = await rpc('decoderawtransaction', [tx.hex]);
+    const tx = await rpc('gettransaction', [txid], wallet, selectedNode);
+    const dec = await rpc('decoderawtransaction', [tx.hex], null, selectedNode);
     setDecoded({ tx, dec });
   };
 
   return (
     <div>
-      <h1>Transactions</h1>
+      <h1>Wallet Transactions <span className="badge badge-classical">{selectedNode}</span></h1>
       <div className="row">
         <select value={wallet} onChange={e => setWallet(e.target.value)}>
           {wallets.map(w => <option key={w} value={w}>{w}</option>)}

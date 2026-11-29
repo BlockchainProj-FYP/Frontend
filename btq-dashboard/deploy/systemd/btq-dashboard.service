@@ -10,7 +10,7 @@ Group=ubuntu
 WorkingDirectory=/home/ubuntu/Frontend/btq-dashboard/server
 ExecStartPre=/usr/bin/test -f /home/ubuntu/Frontend/btq-dashboard/server/.env
 ExecStartPre=/usr/bin/test -f /home/ubuntu/Frontend/btq-dashboard/frontend/dist/index.html
-ExecStart=/home/ubuntu/.local/opt/node-current/bin/node --env-file=.env server.js
+ExecStart=/usr/bin/node --env-file=.env server.js
 Restart=on-failure
 RestartSec=5
 UMask=0077
