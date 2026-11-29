@@ -1,9 +1,10 @@
-import { Routes, Route, NavLink } from 'react-router-dom';
+import { Routes, Route, NavLink, Link } from 'react-router-dom';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { subscribe, getCommands } from './commandStore';
 import { subscribeNode, getSelectedNode, setSelectedNode } from './nodeStore';
 import { setCached } from './cacheStore';
 import { apiGet } from './api';
+import Landing from './pages/Landing';
 import Overview from './pages/Overview';
 import MeshPeers from './pages/MeshPeers';
 import Blocks from './pages/Blocks';
@@ -22,9 +23,15 @@ import History from './pages/History';
 
 const NAV_GROUPS = [
   {
+    label: 'Start Here',
+    items: [
+      { to: '/', label: 'Welcome & Tutorial', icon: '★', end: true },
+    ],
+  },
+  {
     label: 'Cluster Live',
     items: [
-      { to: '/', label: 'Overview & Topology', icon: '◈', end: true },
+      { to: '/cluster', label: 'Overview & Topology', icon: '◈' },
       { to: '/mesh', label: 'Mesh & Peers', icon: '☍' },
       { to: '/mempool', label: 'Live Mempool', icon: '▤' },
     ],
@@ -81,13 +88,13 @@ export default function App() {
   return (
     <div className="shell">
       <nav className="sidenav">
-        <div className="brand-wrap">
+        <Link to="/" className="brand-wrap" style={{ display: 'block' }}>
           <div className="brand">
             <span className="brand-dot" />
             <span>BTQ Testbed</span>
           </div>
           <div className="brand-sub">4-VM Geo-Distributed Mesh</div>
-        </div>
+        </Link>
 
         {NAV_GROUPS.map(group => (
           <div key={group.label} className="nav-group">
@@ -144,7 +151,9 @@ export default function App() {
 
         <main className="content">
           <Routes>
-            <Route path="/" element={<Overview />} />
+            <Route path="/" element={<Landing />} />
+            <Route path="/cluster" element={<Overview />} />
+            <Route path="/overview" element={<Overview />} />
             <Route path="/mesh" element={<MeshPeers />} />
             <Route path="/blocks" element={<Blocks />} />
             <Route path="/wallets" element={<Wallets />} />
