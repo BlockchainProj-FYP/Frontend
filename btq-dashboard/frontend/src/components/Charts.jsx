@@ -465,3 +465,153 @@ export function SkewVectorSvg({ pair }) {
     </svg>
   );
 }
+
+const MF_NODES = {
+  node1: { x: 105, y: 80, region: 'Hussain · LAN', accent: '#38bdf8' },
+  node2: { x: 105, y: 245, region: 'Hussain · LAN', accent: '#34d399' },
+  node3: { x: 655, y: 80, region: 'Abyaan · LAN', accent: '#a78bfa' },
+  node4: { x: 655, y: 245, region: 'Abyaan · LAN', accent: '#fbbf24' },
+};
+
+export function MoneyFlowSvg({ nodeFlows = [], minerStats = {} }) {
+  const [focusNode, setFocusNode] = useState(null);
+  const [hoverEdge, setHoverEdge] = useState(null);
+
+  const maxBtq = Math.max(0.0001, ...nodeFlows.map(e => Number(e.btq) || 0));
+  const nodeTotals = {};
+  Object.keys(MF_NODES).forEach(n => { nodeTotals[n] = { sent: 0, recv: 0 }; });
+  nodeFlows.forEach(e => {
+    if (nodeTotals[e.from]) nodeTotals[e.from].sent += Number(e.btq) || 0;
+    if (nodeTotals[e.to]) nodeTotals[e.to].recv += Number(e.btq) || 0;
+  });
+
+  const edgeGeometry = (fromId, toId) => {
+    const a = MF_NODES[fromId];
+    const b = MF_NODES[toId];
+    if (!a || !b) return null;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const ux = dx / dist;
+    const uy = dy / dist;
+    // Perpendicular unit vector so from->to and to->from curve on opposite sides
+    const px = -uy;
+    const py = ux;
+    const curve = fromId[4] === toId[4] || Math.abs(dx) < 20 ? 34 : 28;
+    const startX = a.x + ux * 86 + px * 8;
+    const startY = a.y + uy * 44 + py * 8;
+    const endX = b.x - ux * 92 + px * 8;
+    const endY = b.y - uy * 48 + py * 8;
+    const cx = (startX + endX) / 2 + px * curve;
+    const cy = (startY + endY) / 2 + py * curve;
+    // Midpoint on quadratic bezier t=0.5
+    const mx = 0.25 * startX + 0.5 * cx + 0.25 * endX;
+    const my = 0.25 * startY + 0.5 * cy + 0.25 * endY;
+    return { d: `M ${startX.toFixed(1)} ${startY.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${endX.toFixed(1)} ${endY.toFixed(1)}`, mx, my };
+  };
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <svg viewBox="0 0 760 330" style={{ width: '100%', height: 'auto', display: 'block' }}>
+        <defs>
+          <marker id="mfArrowCyan" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto">
+            <polygon points="0 0, 7 3.5, 0 7" fill="#38bdf8" />
+          </marker>
+          <marker id="mfArrowGold" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto">
+            <polygon points="0 0, 7 3.5, 0 7" fill="#fbbf24" />
+          </marker>
+        </defs>
+
+        <text x="380" y="18" textAnchor="middle" fill="#8b9bb0" fontSize="10.5" fontWeight="600" letterSpacing="0.06em">
+          CROSS-NODE VALUE FLOW &amp; MINING COMPETITION (CLICK A NODE OR HOVER AN EDGE)
+        </text>
+
+        {/* Directed transfer arcs */}
+        {nodeFlows.map(edge => {
+          const geom = edgeGeometry(edge.from, edge.to);
+          if (!geom) return null;
+          const isFocus = focusNode
+            ? (edge.from === focusNode || edge.to === focusNode)
+            : (hoverEdge && hoverEdge.from === edge.from && hoverEdge.to === edge.to);
+          const isMuted = (focusNode && !isFocus) || (hoverEdge && !isFocus);
+          const width = 1.6 + (Number(edge.btq || 0) / maxBtq) * 5.2;
+          const color = edge.from === focusNode ? '#34d399' : (edge.to === focusNode ? '#fbbf24' : '#38bdf8');
+          const marker = edge.to === focusNode ? 'url(#mfArrowGold)' : 'url(#mfArrowCyan)';
+          return (
+            <g
+              key={`${edge.from}-${edge.to}`}
+              style={{ cursor: 'pointer', opacity: isMuted ? 0.16 : 0.92 }}
+              onMouseEnter={() => setHoverEdge(edge)}
+              onMouseLeave={() => setHoverEdge(null)}
+            >
+              <path d={geom.d} fill="none" stroke="transparent" strokeWidth="14" />
+              <path
+                d={geom.d}
+                fill="none"
+                stroke={isFocus ? (edge.to === focusNode ? '#fbbf24' : '#38bdf8') : color}
+                strokeWidth={width}
+                markerEnd={marker}
+              />
+              {(isFocus || (!focusNode && !hoverEdge && edge.btq >= maxBtq * 0.35)) && (
+                <g transform={`translate(${geom.mx}, ${geom.my})`}>
+                  <rect x="-34" y="-10" width="68" height="19" rx="5" fill="#0d141d" stroke="rgba(56,189,248,0.4)" />
+                  <text x="0" y="3" textAnchor="middle" fill="#e6edf3" fontSize="9.5" fontFamily="monospace">
+                    {Number(edge.btq).toFixed(2)} BTQ
+                  </text>
+                </g>
+              )}
+            </g>
+          );
+        })}
+
+        {/* Node cards */}
+        {Object.entries(MF_NODES).map(([id, pos]) => {
+          const ms = minerStats[id] || { accepted: 0, unaccepted: 0, coinbase_btq: 0 };
+          const tot = nodeTotals[id] || { sent: 0, recv: 0 };
+          const active = focusNode === id;
+          return (
+            <g
+              key={id}
+              transform={`translate(${pos.x - 84}, ${pos.y - 42})`}
+              style={{ cursor: 'pointer' }}
+              onClick={() => setFocusNode(active ? null : id)}
+            >
+              <rect
+                width="168"
+                height="84"
+                rx="10"
+                fill="#111822"
+                stroke={active ? pos.accent : 'rgba(255,255,255,0.14)'}
+                strokeWidth={active ? 2.2 : 1.2}
+              />
+              <text x="12" y="20" fill="#e6edf3" fontSize="13" fontWeight="700" fontFamily="monospace">
+                {id}
+              </text>
+              <text x="156" y="19" textAnchor="end" fill="#8b9bb0" fontSize="9.5">
+                {pos.region}
+              </text>
+              <text x="12" y="39" fill="#34d399" fontSize="10.5" fontFamily="monospace">
+                {ms.accepted} won{ms.unaccepted > 0 ? ` · ${ms.unaccepted} stale` : ''}
+              </text>
+              <text x="12" y="56" fill="#cbd5e1" fontSize="10" fontFamily="monospace">
+                Mined: {Number(ms.coinbase_btq || 0).toFixed(2)} BTQ
+              </text>
+              <text x="12" y="72" fill="#8b9bb0" fontSize="9.5" fontFamily="monospace">
+                Out {tot.sent.toFixed(2)} · In {tot.recv.toFixed(2)}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Footer inspection status */}
+        <text x="380" y="320" textAnchor="middle" fill="#8b9bb0" fontSize="10.5" fontFamily="monospace">
+          {hoverEdge
+            ? `${hoverEdge.from} -> ${hoverEdge.to}: ${Number(hoverEdge.btq).toFixed(4)} BTQ across ${hoverEdge.outputs} outputs`
+            : focusNode
+              ? `Filtering flows connected to ${focusNode} (click ${focusNode} again to clear)`
+              : `${nodeFlows.length} active node-to-node transfer paths · click any node to isolate its inflows & outflows`}
+        </text>
+      </svg>
+    </div>
+  );
+}

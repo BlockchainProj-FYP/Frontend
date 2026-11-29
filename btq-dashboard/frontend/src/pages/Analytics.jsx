@@ -6,9 +6,12 @@ import {
   BlockTimelineSvg,
   CrossRunBarSvg,
   LatencyRangeSvg,
+  MoneyFlowSvg,
   SERIES_COLORS,
   SkewVectorSvg,
+  StackedBar,
 } from '../components/Charts';
+import TxFlowTable, { shortId } from '../components/TxFlowTable';
 
 function fmtMs(v) {
   return v === null || v === undefined ? '—' : `${Number(v).toFixed(2)} ms`;
@@ -27,6 +30,12 @@ export default function Analytics() {
   const [pairFwd, setPairFwd] = useState('E0_v2_s7_fwd');
   const [pairRev, setPairRev] = useState('E0_v2_s7_rev');
   const [pairResult, setPairResult] = useState(null);
+  const [replayData, setReplayData] = useState(null);
+  const [replayLoading, setReplayLoading] = useState(false);
+  const [walletMap, setWalletMap] = useState(null);
+  const [selectedBlockId, setSelectedBlockId] = useState('');
+  const [blockDetail, setBlockDetail] = useState(null);
+  const [blockLoading, setBlockLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const loadRuns = async () => {
@@ -66,6 +75,41 @@ export default function Analytics() {
         .catch(() => {});
     }
   }, [pairFwd, pairRev]);
+
+  useEffect(() => {
+    setReplayData(null);
+    setSelectedBlockId('');
+    setBlockDetail(null);
+  }, [selectedRunId]);
+
+  useEffect(() => {
+    if (subTab !== 'replay' || !selectedRunId) return;
+    if (!walletMap) {
+      apiGet('/api/testbed/wallet-map')
+        .then(res => setWalletMap(res.addresses || {}))
+        .catch(() => {});
+    }
+    if (!replayData || replayData.run_id !== selectedRunId) {
+      setReplayLoading(true);
+      apiGet(`/api/experiments/runs/${encodeURIComponent(selectedRunId)}/replay`)
+        .then(data => {
+          setReplayData(data);
+          const firstWithTxs = (data.blocks || []).find(b => (b.tx_count || 0) > 1) || (data.blocks || [])[0];
+          if (firstWithTxs) setSelectedBlockId(firstWithTxs.block_id);
+        })
+        .catch(e => setError(e.message))
+        .finally(() => setReplayLoading(false));
+    }
+  }, [subTab, selectedRunId]);
+
+  useEffect(() => {
+    if (subTab !== 'replay' || !selectedBlockId) return;
+    setBlockLoading(true);
+    apiGet(`/api/blocks/hash/${encodeURIComponent(selectedBlockId)}`)
+      .then(setBlockDetail)
+      .catch(e => setError(e.message))
+      .finally(() => setBlockLoading(false));
+  }, [subTab, selectedBlockId]);
 
   const filteredRuns = runs.filter(r => seriesFilter === 'ALL' || r.series === seriesFilter);
   const txSummaryA = reportA?.tx_propagation?.summary;
@@ -150,6 +194,7 @@ export default function Analytics() {
             <div className="tabs">
               <button className={`tab ${subTab === 'dist' ? 'active' : ''}`} onClick={() => setSubTab('dist')}>Latency Ranges</button>
               <button className={`tab ${subTab === 'timeline' ? 'active' : ''}`} onClick={() => setSubTab('timeline')}>Per-Block Timeline</button>
+              <button className={`tab ${subTab === 'replay' ? 'active' : ''}`} onClick={() => setSubTab('replay')}>Run Visualizer</button>
               <button className={`tab ${subTab === 'compare' ? 'active' : ''}`} onClick={() => setSubTab('compare')}>Compare Runs</button>
               <button className={`tab ${subTab === 'skew' ? 'active' : ''}`} onClick={() => setSubTab('skew')}>Paired Skew Cancel</button>
               <button className={`tab ${subTab === 'allruns' ? 'active' : ''}`} onClick={() => setSubTab('allruns')}>All Runs Table</button>
@@ -256,6 +301,204 @@ export default function Analytics() {
               </details>
             </div>
           )}
+
+          {subTab === 'replay' && (() => {
+            const rBlocks = replayData?.blocks || [];
+            const mf = replayData?.money_flow || {};
+            const meta = replayData?.meta || {};
+            const extra = meta.extra || {};
+            const acceptedCount = rBlocks.filter(b => b.status === 'active').length;
+            const staleCount = rBlocks.filter(b => b.status !== 'active').length;
+            const selectedBlock = rBlocks.find(b => b.block_id === selectedBlockId);
+            const roleRows = Object.entries(mf.role_stats || {});
+
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {replayLoading && !replayData ? (
+                  <div className="chart-card small">Reconstructing run blocks, miners, and coin flows from chain + SQLite...</div>
+                ) : replayData ? (
+                  <>
+                    {/* Run Config & Money Summary */}
+                    <div className="kpi-grid">
+                      <div className="kpi-card">
+                        <div className="kpi-label">BTQ Transferred</div>
+                        <div className="kpi-value">{Number(mf.total_btq_moved || 0).toFixed(4)}</div>
+                        <div className="kpi-sub">{mf.non_coinbase_txs ?? 0} confirmed txs · {mf.unique_tx_events_db ?? 0} P2P tx events</div>
+                      </div>
+                      <div className="kpi-card">
+                        <div className="kpi-label">Coinbase &amp; Fees</div>
+                        <div className="kpi-value">{Number(mf.total_coinbase_btq || 0).toFixed(2)} BTQ</div>
+                        <div className="kpi-sub">Fees collected: {Number(mf.total_fees_btq || 0).toFixed(6)} BTQ</div>
+                      </div>
+                      <div className="kpi-card">
+                        <div className="kpi-label">Mining Competition</div>
+                        <div className="kpi-value">{acceptedCount} won{staleCount > 0 ? ` · ${staleCount} stale` : ''}</div>
+                        <div className="kpi-sub">Origin: {meta.origin_node || '—'} · Seed: {meta.seed ?? '—'} · {meta.mean_interval_s ?? '—'}s</div>
+                      </div>
+                      <div className="kpi-card">
+                        <div className="kpi-label">Workload Setup</div>
+                        <div className="kpi-value" style={{ fontSize: 18 }}>
+                          {extra.tx_type ? `${extra.tx_type} @ ${extra.tx_rate ?? '—'}/s` : (mf.non_coinbase_txs > 0 ? 'Reconstructed Mix' : 'Empty Blocks')}
+                        </div>
+                        <div className="kpi-sub">
+                          {extra.compete != null ? `compete=${String(extra.compete)}` : 'Reconstructed from node1 + SQLite'}
+                          {meta.git_revision ? ` · ${shortId(meta.git_revision, 7, 0)}` : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Money Flow Map + Role Balances & Scripts */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+                      <div className="chart-card">
+                        <div className="card-head">
+                          <h3 className="card-title">Node-to-Node Money Flow &amp; Miners</h3>
+                          <span className="small">Value sent across node wallets</span>
+                        </div>
+                        <MoneyFlowSvg nodeFlows={mf.node_flows || []} minerStats={mf.miner_stats || {}} />
+                      </div>
+
+                      <div className="chart-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        <div>
+                          <div className="card-head">
+                            <h3 className="card-title">Wallet Role Flows</h3>
+                            <span className="small">Sent vs received by role</span>
+                          </div>
+                          {roleRows.length === 0 ? (
+                            <div className="small">No non-coinbase transfers in this run.</div>
+                          ) : (
+                            <div className="table-wrap">
+                              <table className="table">
+                                <thead><tr><th>Role</th><th>Sent (BTQ)</th><th>Received (BTQ)</th><th>Tx Out / In</th></tr></thead>
+                                <tbody>
+                                  {roleRows.map(([role, st]) => (
+                                    <tr key={role}>
+                                      <td className="mono"><strong>{role}</strong></td>
+                                      <td className="mono">{Number(st.sent_btq || 0).toFixed(4)}</td>
+                                      <td className="mono">{Number(st.received_btq || 0).toFixed(4)}</td>
+                                      <td className="mono small">{st.tx_out} / {st.tx_in}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <div className="card-head" style={{ marginBottom: 6 }}>
+                            <h3 className="card-title">Output Script Mix</h3>
+                            <span className="small">All outputs in run blocks</span>
+                          </div>
+                          <StackedBar items={mf.script_counts || {}} />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Clickable Block History Strip */}
+                    <div className="chart-card">
+                      <div className="card-head">
+                        <h3 className="card-title">Blocks Mined in This Run ({rBlocks.length})</h3>
+                        <span className="small">Click any block to inspect its coinbase winner &amp; transactions</span>
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                        {rBlocks.map(b => {
+                          const active = b.block_id === selectedBlockId;
+                          const isFork = b.status !== 'active';
+                          return (
+                            <button
+                              key={b.block_id}
+                              onClick={() => setSelectedBlockId(b.block_id)}
+                              style={{
+                                textAlign: 'left',
+                                padding: '8px 10px',
+                                borderRadius: 8,
+                                border: active
+                                  ? '1.5px solid #38bdf8'
+                                  : isFork
+                                    ? '1px solid rgba(251, 191, 36, 0.55)'
+                                    : '1px solid rgba(255,255,255,0.12)',
+                                background: active ? 'rgba(56, 189, 248, 0.12)' : '#0f1620',
+                                minWidth: 112,
+                              }}
+                            >
+                              <div className="row" style={{ margin: 0, justifyContent: 'space-between', gap: 6 }}>
+                                <span className="mono" style={{ fontWeight: 700 }}>#{b.height ?? '?'}</span>
+                                <span className={`badge ${isFork ? 'badge-warn' : 'badge-ok'}`} style={{ fontSize: 10 }}>
+                                  {isFork ? 'STALE' : 'WON'}
+                                </span>
+                              </div>
+                              <div className="mono small" style={{ marginTop: 4 }}>{b.origin_node || '—'} · {b.tx_count ?? 1} tx</div>
+                              <div className="mono small" style={{ color: '#8b9bb0' }}>
+                                +{Number(b.coinbase?.amount_btq || 0).toFixed(2)} BTQ
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <details className="disclosure" style={{ marginTop: 12 }}>
+                        <summary>All {rBlocks.length} Run Blocks Table</summary>
+                        <div className="table-wrap" style={{ border: 'none' }}>
+                          <table className="table">
+                            <thead>
+                              <tr><th>Height</th><th>Hash</th><th>Miner</th><th>Status</th><th>Txs</th><th>Weight</th><th>Coinbase</th></tr>
+                            </thead>
+                            <tbody>
+                              {rBlocks.map(b => (
+                                <tr
+                                  key={b.block_id}
+                                  className={`clickable ${b.block_id === selectedBlockId ? 'selected' : ''}`}
+                                  onClick={() => setSelectedBlockId(b.block_id)}
+                                >
+                                  <td className="mono">#{b.height ?? '—'}</td>
+                                  <td className="mono small">{shortId(b.block_id, 8, 6)}</td>
+                                  <td className="mono">{b.origin_node || '—'}</td>
+                                  <td>
+                                    <span className={`badge ${b.status === 'active' ? 'badge-ok' : 'badge-warn'}`}>
+                                      {b.status}
+                                    </span>
+                                  </td>
+                                  <td className="mono">{b.tx_count ?? '—'}</td>
+                                  <td className="mono">{b.weight ?? '—'}</td>
+                                  <td className="mono">{b.coinbase ? `${Number(b.coinbase.amount_btq).toFixed(4)} BTQ` : '—'}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </details>
+                    </div>
+
+                    {/* Selected Block Transaction Flow */}
+                    {selectedBlock && (
+                      <div className="chart-card">
+                        <div className="card-head" style={{ flexWrap: 'wrap' }}>
+                          <div className="row" style={{ margin: 0 }}>
+                            <h3 className="card-title">
+                              Block #{selectedBlock.height ?? '?'} Transaction Flow
+                            </h3>
+                            <span className={`badge ${selectedBlock.status === 'active' ? 'badge-ok' : 'badge-warn'}`}>
+                              {selectedBlock.status}
+                            </span>
+                            <span className="badge badge-dim mono">miner: {selectedBlock.origin_node || '—'}</span>
+                            <span className="badge badge-dim mono">{shortId(selectedBlock.block_id, 8, 6)}</span>
+                          </div>
+                          <span className="small mono">
+                            {selectedBlock.tx_count ?? 0} txs · {selectedBlock.weight ?? '—'} WU
+                          </span>
+                        </div>
+                        {blockLoading ? (
+                          <div className="small">Loading block transactions...</div>
+                        ) : blockDetail ? (
+                          <TxFlowTable txs={blockDetail.tx || []} walletMap={walletMap || {}} />
+                        ) : null}
+                      </div>
+                    )}
+                  </>
+                ) : null}
+              </div>
+            );
+          })()}
 
           {subTab === 'compare' && (
             <div className="chart-card">

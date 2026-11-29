@@ -343,6 +343,15 @@ app.get('/api/experiments/runs/:runId', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+app.get('/api/experiments/runs/:runId/replay', async (req, res) => {
+  try {
+    const { runId } = req.params;
+    if (!VALID_ID.test(runId)) throw new Error('Invalid runId');
+    const fresh = req.query.fresh === '1';
+    res.json(await cachedCall(`replay_${runId}`, 60000, fresh, () => runPyJson('deploy/cluster_inspect.py', ['run-replay', runId])));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.get('/api/experiments/pair', async (req, res) => {
   try {
     const fwd = String(req.query.fwd || '');
