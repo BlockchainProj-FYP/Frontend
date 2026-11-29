@@ -1,23 +1,24 @@
 import { useEffect, useState } from 'react';
 import { apiGet, apiPost } from '../api';
+import { getCached, setCached } from '../cacheStore';
 import { StackedBar } from '../components/Charts';
 
 export default function Wallets() {
-  const [wallets, setWallets] = useState([]);
+  const [wallets, setWallets] = useState(() => getCached('wallets', []));
   const [addrType, setAddrType] = useState('mixed');
   const [scale, setScale] = useState(1.0);
   const [seed, setSeed] = useState(7);
   const [showSetup, setShowSetup] = useState(false);
   const [jobLogs, setJobLogs] = useState([]);
   const [jobStatus, setJobStatus] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !getCached('wallets'));
   const [err, setErr] = useState(null);
 
-  const load = async () => {
+  const load = async (manual = false) => {
     setLoading(true);
     try {
-      const data = await apiGet('/api/testbed/wallets');
-      setWallets(data.wallets || []);
+      const data = await apiGet(`/api/testbed/wallets${manual ? '?fresh=1' : ''}`);
+      setWallets(setCached('wallets', data.wallets || []));
       setErr(null);
     } catch (e) { setErr(e.message); }
     finally { setLoading(false); }
@@ -61,7 +62,7 @@ export default function Wallets() {
         </div>
         <div className="row" style={{ margin: 0 }}>
           <button onClick={() => setShowSetup(s => !s)}>{showSetup ? 'Hide Fan-Out Tool' : 'Fan-Out / Top Up UTXOs'}</button>
-          <button className="primary" onClick={load} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
+          <button className="primary" onClick={() => load(true)} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
         </div>
       </div>
 

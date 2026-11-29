@@ -1,27 +1,30 @@
 import { useEffect, useState } from 'react';
 import { apiGet, rpc } from '../api';
+import { getCached, setCached } from '../cacheStore';
 import { NetworkTopologySvg } from '../components/Charts';
 
 const NODE_NAMES = ['node1', 'node2', 'node3', 'node4'];
 
 export default function MeshPeers() {
-  const [status, setStatus] = useState(null);
-  const [peersData, setPeersData] = useState(null);
+  const [status, setStatus] = useState(() => getCached('cluster'));
+  const [peersData, setPeersData] = useState(() => getCached('peers_full'));
   const [tab, setTab] = useState('matrix');
   const [addTarget, setAddTarget] = useState('node1');
   const [peerAddr, setPeerAddr] = useState('');
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  const load = async (logCmd = false) => {
+  const load = async (manual = false) => {
     setLoading(true);
+    const qs = manual ? '?fresh=1' : '';
     try {
       const [s, p] = await Promise.all([
-        apiGet('/api/cluster/status', logCmd ? 'mesh_check.py --json' : null),
-        apiGet('/api/cluster/peers', logCmd ? 'cluster_inspect.py peers' : null),
+        apiGet(`/api/cluster/status${qs}`, manual ? 'cluster_inspect.py status' : null),
+        apiGet(`/api/cluster/peers${qs}`, manual ? 'cluster_inspect.py peers' : null),
       ]);
-      setStatus(s);
-      setPeersData(p);
+      setStatus(setCached('cluster', s));
+      setPeersData(setCached('peers_full', p));
+      setCached('peers_matrix', p.matrix || []);
       setErr(null);
     } catch (e) {
       setErr(e.message);

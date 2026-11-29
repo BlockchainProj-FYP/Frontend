@@ -1,21 +1,22 @@
 import { useEffect, useState } from 'react';
 import { apiGet, rpc } from '../api';
+import { getCached, setCached } from '../cacheStore';
 import { StackedBar } from '../components/Charts';
 
 const NODES = ['node1', 'node2', 'node3', 'node4'];
 
 export default function Mempool() {
-  const [data, setData] = useState(null);
+  const [data, setData] = useState(() => getCached('mempool'));
   const [filter, setFilter] = useState('');
   const [decoded, setDecoded] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const load = async () => {
+  const load = async (manual = false) => {
     setLoading(true);
     setError(null);
     try {
-      setData(await apiGet('/api/cluster/mempool'));
+      setData(setCached('mempool', await apiGet(`/api/cluster/mempool${manual ? '?fresh=1' : ''}`)));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -59,7 +60,7 @@ export default function Mempool() {
             </span>
           )}
           <input placeholder="Filter txid…" value={filter} onChange={e => setFilter(e.target.value)} className="mono" style={{ width: 220 }} />
-          <button className="primary" onClick={load} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
+          <button className="primary" onClick={() => load(true)} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
         </div>
       </div>
 

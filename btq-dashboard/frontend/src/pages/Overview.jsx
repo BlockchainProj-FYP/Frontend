@@ -1,34 +1,37 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiGet, rpc } from '../api';
+import { getCached, setCached } from '../cacheStore';
 import { useSelectedNode, setSelectedNode } from '../nodeStore';
 import { NetworkTopologySvg } from '../components/Charts';
 
 export default function Overview() {
   const selectedNode = useSelectedNode();
-  const [cluster, setCluster] = useState(null);
-  const [peers, setPeers] = useState([]);
-  const [supply, setSupply] = useState(null);
-  const [runs, setRuns] = useState([]);
-  const [job, setJob] = useState(null);
+  const [cluster, setCluster] = useState(() => getCached('cluster'));
+  const [peers, setPeers] = useState(() => getCached('peers_matrix', []));
+  const [supply, setSupply] = useState(() => getCached('supply'));
+  const [runs, setRuns] = useState(() => getCached('runs', []));
+  const [job, setJob] = useState(() => getCached('job'));
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  const load = async (logCmd = false) => {
+  const load = async (manual = false) => {
     setLoading(true);
+    const qs = manual ? '?fresh=1' : '';
     try {
       const [c, p, r, j] = await Promise.all([
-        apiGet('/api/cluster/status', logCmd ? 'cluster_inspect.py status' : null),
-        apiGet('/api/cluster/peers'),
+        apiGet(`/api/cluster/status${qs}`, manual ? 'cluster_inspect.py status' : null),
+        apiGet(`/api/cluster/peers${qs}`),
         apiGet('/api/experiments/runs'),
         apiGet('/api/jobs/current'),
       ]);
-      setCluster(c);
-      setPeers(p.matrix || []);
-      setRuns(r.runs || []);
-      setJob(j.job);
+      setCluster(setCached('cluster', c));
+      setPeers(setCached('peers_matrix', p.matrix || []));
+      setCached('peers_full', p);
+      setRuns(setCached('runs', r.runs || []));
+      setJob(setCached('job', j.job));
       try {
-        setSupply(await rpc('gettxoutsetinfo', [], null, 'node1'));
+        setSupply(setCached('supply', await rpc('gettxoutsetinfo', [], null, 'node1')));
       } catch { /* ignore if node1 busy */ }
       setErr(null);
     } catch (e) {

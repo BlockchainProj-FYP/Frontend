@@ -2,6 +2,7 @@ import { Routes, Route, NavLink } from 'react-router-dom';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { subscribe, getCommands } from './commandStore';
 import { subscribeNode, getSelectedNode, setSelectedNode } from './nodeStore';
+import { setCached } from './cacheStore';
 import { apiGet } from './api';
 import Overview from './pages/Overview';
 import MeshPeers from './pages/MeshPeers';
@@ -63,7 +64,10 @@ export default function App() {
     let active = true;
     const poll = () => {
       apiGet('/api/cluster/status')
-        .then(d => { if (active) setPulse(d); })
+        .then(d => {
+          setCached('cluster', d);
+          if (active) setPulse(d);
+        })
         .catch(() => {});
     };
     poll();

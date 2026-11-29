@@ -151,14 +151,43 @@ app.get('/api/history', (req, res) => {
 });
 
 // ---------------- Testbed cluster & workload endpoints ----------------
+const responseCache = new Map();
+const inflightCalls = new Map();
+
+async function cachedCall(key, ttlMs, fresh, fn) {
+  const now = Date.now();
+  const cached = responseCache.get(key);
+  if (!fresh && cached && now - cached.ts < ttlMs) {
+    return cached.data;
+  }
+  if (inflightCalls.has(key)) {
+    return inflightCalls.get(key);
+  }
+  const p = (async () => {
+    try {
+      const data = await fn();
+      responseCache.set(key, { ts: Date.now(), data });
+      return data;
+    } finally {
+      inflightCalls.delete(key);
+    }
+  })();
+  inflightCalls.set(key, p);
+  return p;
+}
+
 app.get('/api/cluster/status', async (req, res) => {
-  try { res.json(await runPyJson('deploy/cluster_inspect.py', ['status'])); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+  try {
+    const fresh = req.query.fresh === '1';
+    res.json(await cachedCall('status', 8000, fresh, () => runPyJson('deploy/cluster_inspect.py', ['status'])));
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.get('/api/cluster/peers', async (req, res) => {
-  try { res.json(await runPyJson('deploy/cluster_inspect.py', ['peers'])); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+  try {
+    const fresh = req.query.fresh === '1';
+    res.json(await cachedCall('peers', 8000, fresh, () => runPyJson('deploy/cluster_inspect.py', ['peers'])));
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.get('/api/cluster/block-check', async (req, res) => {
@@ -172,13 +201,17 @@ app.get('/api/cluster/block-check', async (req, res) => {
 });
 
 app.get('/api/cluster/mempool', async (req, res) => {
-  try { res.json(await runPyJson('deploy/cluster_inspect.py', ['mempool'])); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+  try {
+    const fresh = req.query.fresh === '1';
+    res.json(await cachedCall('mempool', 4000, fresh, () => runPyJson('deploy/cluster_inspect.py', ['mempool'])));
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.get('/api/testbed/wallets', async (req, res) => {
-  try { res.json(await runPyJson('deploy/tx_workload.py', ['status', '--json'])); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+  try {
+    const fresh = req.query.fresh === '1';
+    res.json(await cachedCall('wallets', 8000, fresh, () => runPyJson('deploy/tx_workload.py', ['status', '--json'])));
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.get('/api/testbed/profile', async (req, res) => {

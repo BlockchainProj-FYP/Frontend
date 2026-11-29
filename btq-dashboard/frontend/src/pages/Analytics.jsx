@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { apiGet } from '../api';
+import { getCached, setCached } from '../cacheStore';
 import {
   BlockTimelineSvg,
   CrossRunBarSvg,
@@ -15,10 +16,10 @@ function fmtMs(v) {
 
 export default function Analytics() {
   const [searchParams] = useSearchParams();
-  const [runs, setRuns] = useState([]);
+  const [runs, setRuns] = useState(() => getCached('runs', []));
   const [seriesFilter, setSeriesFilter] = useState('ALL');
   const [chartMetric, setChartMetric] = useState('wan_p50');
-  const [selectedRunId, setSelectedRunId] = useState(searchParams.get('run') || '');
+  const [selectedRunId, setSelectedRunId] = useState(() => searchParams.get('run') || getCached('runs', [])[0]?.run_id || '');
   const [compareRunId, setCompareRunId] = useState('');
   const [subTab, setSubTab] = useState('dist');
   const [reportA, setReportA] = useState(null);
@@ -33,7 +34,7 @@ export default function Analytics() {
     try {
       const res = await apiGet('/api/experiments/runs');
       const list = res.runs || [];
-      setRuns(list);
+      setRuns(setCached('runs', list));
       if (!selectedRunId && list[0]) {
         setSelectedRunId(list[0].run_id);
       }
