@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { apiGet, rpc } from '../api';
 import { getCached, setCached } from '../cacheStore';
-import { StackedBar } from '../components/Charts';
+import TxFlowTable, { shortId } from '../components/TxFlowTable';
 
 const NODES = ['node1', 'node2', 'node3', 'node4'];
 
 export default function Mempool() {
   const [data, setData] = useState(() => getCached('mempool'));
+  const [walletMap, setWalletMap] = useState(() => getCached('wallet_map', {}));
   const [filter, setFilter] = useState('');
-  const [decoded, setDecoded] = useState(null);
+  const [decodedTx, setDecodedTx] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -16,7 +17,12 @@ export default function Mempool() {
     setLoading(true);
     setError(null);
     try {
-      setData(setCached('mempool', await apiGet(`/api/cluster/mempool${manual ? '?fresh=1' : ''}`)));
+      const [mp, wmap] = await Promise.all([
+        apiGet(`/api/cluster/mempool${manual ? '?fresh=1' : ''}`),
+        apiGet('/api/testbed/wallet-map').catch(() => ({ addresses: {} })),
+      ]);
+      setData(setCached('mempool', mp));
+      if (wmap?.addresses) setWalletMap(setCached('wallet_map', wmap.addresses));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -24,13 +30,13 @@ export default function Mempool() {
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(false); }, []);
 
   const inspectTx = async (tx) => {
     const srcNode = (tx.nodes && tx.nodes[0]) || 'node1';
     try {
       const raw = await rpc('getrawtransaction', [tx.txid, true], null, srcNode);
-      setDecoded({ tx, srcNode, raw });
+      setDecodedTx({ srcNode, raw });
     } catch (e) {
       setError(e.message);
     }
@@ -39,12 +45,6 @@ export default function Mempool() {
   const counts = NODES.map(n => data?.nodes?.[n]?.count ?? null).filter(c => c !== null);
   const parityOk = counts.length === NODES.length && new Set(counts).size <= 1;
   const filteredTxs = (data?.txs || []).filter(t => !filter || t.txid.toLowerCase().includes(filter.toLowerCase()));
-
-  const decodedScripts = (decoded?.raw?.vout || []).reduce((acc, v) => {
-    const tp = v.scriptPubKey?.type || 'unknown';
-    acc[tp] = (acc[tp] || 0) + 1;
-    return acc;
-  }, {});
 
   return (
     <div>
@@ -59,7 +59,7 @@ export default function Mempool() {
               {parityOk ? `PARITY OK (${counts[0] ?? 0} txs)` : 'COUNTS DIFFER'}
             </span>
           )}
-          <input placeholder="Filter txid…" value={filter} onChange={e => setFilter(e.target.value)} className="mono" style={{ width: 220 }} />
+          <input placeholder="Filter txid…" value={filter} onChange={e => setFilter(e.target.value)} className="mono" style={{ width: 210 }} />
           <button className="primary" onClick={() => load(true)} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
         </div>
       </div>
@@ -86,7 +86,7 @@ export default function Mempool() {
       </div>
 
       <div className="table-wrap">
-        <table className="table">
+        <table className="table" style={{ fontSize: 12 }}>
           <thead>
             <tr><th>Txid</th><th>vSize</th><th>Weight</th><th>Fee (BTQ)</th><th>sat/vB</th><th>Nodes Holding</th><th>Seen</th></tr>
           </thead>
@@ -98,7 +98,7 @@ export default function Mempool() {
               const satVb = t.vsize && t.fee_btq != null ? ((t.fee_btq * 1e8) / t.vsize).toFixed(2) : '—';
               return (
                 <tr key={t.txid} className="clickable" onClick={() => inspectTx(t)}>
-                  <td className="mono truncate">{t.txid}</td>
+                  <td className="mono" title={t.txid}>{shortId(t.txid, 7, 5)}</td>
                   <td className="mono">{t.vsize ?? '—'}</td>
                   <td className="mono">{t.weight ?? '—'}</td>
                   <td className="mono">{t.fee_btq != null ? t.fee_btq.toFixed(8) : '—'}</td>
@@ -116,17 +116,13 @@ export default function Mempool() {
         </table>
       </div>
 
-      {decoded && (
-        <div className="card" style={{ marginTop: 16 }}>
+      {decodedTx && (
+        <div className="chart-card" style={{ marginTop: 16 }}>
           <div className="card-head">
-            <h3 className="card-title">Transaction Inspector ({decoded.srcNode})</h3>
-            <button onClick={() => setDecoded(null)}>Close</button>
+            <h3 className="card-title">Mempool Transaction Detail (via {decodedTx.srcNode})</h3>
+            <button onClick={() => setDecodedTx(null)}>Close</button>
           </div>
-          <StackedBar items={decodedScripts} />
-          <details className="disclosure">
-            <summary>Raw Decoded JSON</summary>
-            <pre className="mono">{JSON.stringify(decoded.raw, null, 2)}</pre>
-          </details>
+          <TxFlowTable txs={[decodedTx.raw]} walletMap={walletMap} />
         </div>
       )}
     </div>

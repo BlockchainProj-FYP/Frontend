@@ -18,7 +18,7 @@ if (!RPC_USER || !RPC_PASS) throw new Error('RPC_USER and RPC_PASS must be set')
 const BTQ_CORE_DIR = process.env.BTQ_CORE_DIR || '/home/ubuntu/btq-core';
 const BTQ_PYTHON = process.env.BTQ_PYTHON || `${BTQ_CORE_DIR}/.venv/bin/python`;
 const HISTORY_FILE = path.join(__dirname, 'rpc-history.jsonl');
-const CACHE_DEPTH = 300;
+const CACHE_DEPTH = 120;
 
 const REMOTE_SSH = {
   node2: 'ubuntu@84.235.244.35',
@@ -96,7 +96,7 @@ async function refreshBlockCache() {
     const from = cachedTip === -1 ? Math.max(0, tip - CACHE_DEPTH) : cachedTip + 1;
     for (let h = from; h <= tip; h++) {
       const hash = await rpcCall('getblockhash', [h]);
-      const block = await rpcCall('getblock', [hash, 2]);
+      const block = await rpcCall('getblock', [hash, 3]);
       blockCache.set(h, block);
     }
     cachedTip = tip;
@@ -131,10 +131,28 @@ app.get('/api/blocks', (req, res) => {
   res.json({ tip: cachedTip, blocks });
 });
 
-app.get('/api/blocks/hash/:hash', (req, res) => {
-  const block = [...blockCache.values()].find(b => b.hash === req.params.hash);
-  if (!block) return res.status(404).json({ error: 'not in cache (too old or not yet indexed)' });
-  res.json(block);
+app.get('/api/blocks/hash/:hash', async (req, res) => {
+  try {
+    let block = [...blockCache.values()].find(b => b.hash === req.params.hash);
+    if (!block) {
+      if (!/^[a-fA-F0-9]{64}$/.test(req.params.hash)) return res.status(400).json({ error: 'Invalid block hash' });
+      block = await rpcCall('getblock', [req.params.hash, 3]);
+    }
+    res.json(block);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/blocks/height/:height', async (req, res) => {
+  try {
+    const h = Number(req.params.height);
+    if (!Number.isInteger(h) || h < 0) return res.status(400).json({ error: 'Invalid height' });
+    let block = blockCache.get(h);
+    if (!block) {
+      const hash = await rpcCall('getblockhash', [h]);
+      block = await rpcCall('getblock', [hash, 3]);
+    }
+    res.json(block);
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // ---------------- RPC proxy ----------------
@@ -225,6 +243,13 @@ app.get('/api/testbed/wallets', async (req, res) => {
   try {
     const fresh = req.query.fresh === '1';
     res.json(await cachedCall('wallets', 8000, fresh, () => runPyJson('deploy/tx_workload.py', ['status', '--json'])));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/testbed/wallet-map', async (req, res) => {
+  try {
+    const fresh = req.query.fresh === '1';
+    res.json(await cachedCall('wallet_map', 30000, fresh, () => runPyJson('deploy/cluster_inspect.py', ['wallet-map'])));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

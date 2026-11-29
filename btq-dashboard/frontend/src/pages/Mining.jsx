@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiGet, apiPost } from '../api';
 import { getCached, setCached } from '../cacheStore';
+import TxFlowTable, { shortId } from '../components/TxFlowTable';
 
 const NODES = ['node1', 'node2', 'node3', 'node4'];
 
@@ -10,6 +12,9 @@ export default function Mining() {
   const [seed, setSeed] = useState(7);
   const [address, setAddress] = useState('');
   const [chain, setChain] = useState(() => getCached('mining_chain', { tip: null, blocks: [] }));
+  const [walletMap, setWalletMap] = useState(() => getCached('wallet_map', {}));
+  const [selectedBlk, setSelectedBlk] = useState(null);
+  const [loadingBlk, setLoadingBlk] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mining, setMining] = useState(false);
   const [lastMined, setLastMined] = useState(null);
@@ -18,8 +23,12 @@ export default function Mining() {
   const loadBlocks = async () => {
     setLoading(true);
     try {
-      const data = await apiGet('/api/blocks?limit=15&slim=1');
+      const [data, wmap] = await Promise.all([
+        apiGet('/api/blocks?limit=15&slim=1'),
+        apiGet('/api/testbed/wallet-map').catch(() => ({ addresses: {} })),
+      ]);
       setChain(setCached('mining_chain', data));
+      if (wmap?.addresses) setWalletMap(setCached('wallet_map', wmap.addresses));
       setError(null);
     } catch (e) {
       setError(e.message);
@@ -29,6 +38,20 @@ export default function Mining() {
   };
 
   useEffect(() => { loadBlocks(); }, []);
+
+  const openBlock = async (val) => {
+    setLoadingBlk(true);
+    try {
+      const url = typeof val === 'number' || /^\d+$/.test(String(val))
+        ? `/api/blocks/height/${val}`
+        : `/api/blocks/hash/${encodeURIComponent(val)}`;
+      setSelectedBlk(await apiGet(url));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoadingBlk(false);
+    }
+  };
 
   const mine = async () => {
     setError(null);
@@ -42,6 +65,9 @@ export default function Mining() {
       }, `mine ${blocksCount} blk(s) on ${node}`);
       setLastMined(res);
       await loadBlocks();
+      if (res.blocks?.[0]?.hash) {
+        openBlock(res.blocks[0].hash);
+      }
     } catch (e) {
       setError(e.message);
     } finally {
@@ -57,7 +83,7 @@ export default function Mining() {
       <div className="page-head">
         <div>
           <h1 className="page-title">Mining Control</h1>
-          <p className="page-sub">Generate regtest blocks from any cluster node or distribute with PRNG selection.</p>
+          <p className="page-sub">Generate regtest blocks from any node or click any recent block to inspect its transactions.</p>
         </div>
         <button onClick={loadBlocks} disabled={mining || loading}>
           {loading ? 'Refreshing…' : 'Refresh Chain'}
@@ -68,7 +94,7 @@ export default function Mining() {
         <div className="card">
           <div className="card-label">Chain Height</div>
           <div className="card-value mono">#{tipHeight}</div>
-          <div className="card-meta mono truncate" title={head?.hash}>{head?.hash || 'Loading tip…'}</div>
+          <div className="card-meta mono" title={head?.hash}>{head ? shortId(head.hash, 8, 6) : 'Loading tip…'}</div>
         </div>
         <div className="card">
           <div className="card-label">Latest Block</div>
@@ -122,14 +148,14 @@ export default function Mining() {
             <h3 className="card-title">Mined {lastMined.count} Block(s)</h3>
           </div>
           <div className="table-wrap">
-            <table className="table">
-              <thead><tr><th>#</th><th>Miner</th><th>Block Hash</th></tr></thead>
+            <table className="table" style={{ fontSize: 12 }}>
+              <thead><tr><th>#</th><th>Miner</th><th>Block Hash (click to inspect)</th></tr></thead>
               <tbody>
                 {(lastMined.blocks || []).map((b, i) => (
-                  <tr key={i}>
+                  <tr key={i} className="clickable" onClick={() => openBlock(b.hash)}>
                     <td className="mono">{i + 1}</td>
                     <td><span className="badge badge-ok">{b.miner}</span></td>
-                    <td className="mono small">{b.hash}</td>
+                    <td className="mono small" title={b.hash}>{shortId(b.hash, 10, 8)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -138,19 +164,43 @@ export default function Mining() {
         </div>
       )}
 
-      <div className="card-head"><h3 className="card-title">Recent Blocks</h3></div>
-      <div className="chain-scroll">
+      <div className="card-head"><h3 className="card-title">Recent Blocks (Click to View Txs)</h3></div>
+      <div className="chain-scroll" style={{ marginBottom: 16 }}>
         {(chain.blocks || []).map(b => (
-          <div key={b.hash} className="chain-block">
+          <div
+            key={b.hash}
+            className={`chain-block ${selectedBlk?.hash === b.hash ? 'active' : ''}`}
+            onClick={() => openBlock(b.height)}
+          >
             <div className="row" style={{ margin: '0 0 4px', justifyContent: 'space-between' }}>
               <span className="chain-block-height">#{b.height}</span>
               <span className="badge badge-dim">{b.nTx ?? 0} tx</span>
             </div>
-            <div className="small mono truncate">{b.hash}</div>
+            <div className="small mono" title={b.hash}>{shortId(b.hash, 6, 5)}</div>
             <div className="small" style={{ marginTop: 4 }}>{b.size} B · {new Date(b.time * 1000).toLocaleTimeString()}</div>
           </div>
         ))}
       </div>
+
+      {(selectedBlk || loadingBlk) && (
+        <div className="chart-card">
+          <div className="card-head">
+            <div className="row" style={{ margin: 0 }}>
+              <h3 className="card-title">
+                {selectedBlk ? `Block #${selectedBlk.height} Transactions (${selectedBlk.tx?.length ?? 0})` : 'Loading block…'}
+              </h3>
+              {selectedBlk && <span className="mono small" title={selectedBlk.hash}>{shortId(selectedBlk.hash, 8, 6)}</span>}
+            </div>
+            <div className="row" style={{ margin: 0 }}>
+              {selectedBlk && (
+                <Link to={`/blocks?height=${selectedBlk.height}`}><button>Parity Check →</button></Link>
+              )}
+              <button onClick={() => setSelectedBlk(null)}>Close</button>
+            </div>
+          </div>
+          {selectedBlk && <TxFlowTable txs={selectedBlk.tx || []} walletMap={walletMap} />}
+        </div>
+      )}
     </div>
   );
 }
