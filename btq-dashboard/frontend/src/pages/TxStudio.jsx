@@ -36,10 +36,11 @@ export default function TxStudio() {
   const submit = async (dryRun) => {
     setBusy(true);
     try {
+      const cleanAddr = toAddress.trim();
       const data = await apiPost(
         '/api/testbed/tx/create',
-        { fromNode, fromWallet, toNode, toWallet, toAddress, addrType, nIn, nOut, dryRun },
-        `${dryRun ? 'preview' : 'send'} ${fromNode}/${fromWallet} -> ${toAddress || `${toNode}/${toWallet}`} (${addrType}, ${nIn}in/${nOut}out)`
+        { fromNode, fromWallet, toNode, toWallet, toAddress: cleanAddr, addrType, nIn, nOut, dryRun },
+        `${dryRun ? 'preview' : 'send'} ${fromNode}/${fromWallet} -> ${cleanAddr || `${toNode}/${toWallet}`} (${addrType}, ${nIn}in/${nOut}out)`
       );
       setResult(data);
       setErr(null);
@@ -149,31 +150,46 @@ export default function TxStudio() {
 
       {err && <div className="error-banner">{err}</div>}
 
-      {result && (
-        <div className="chart-card" style={{ marginTop: 14 }}>
-          <div className="card-head">
-            <div className="row" style={{ margin: 0 }}>
-              <span className={`badge ${result.broadcast ? 'badge-ok' : 'badge-warn'}`}>
-                {result.broadcast ? 'BROADCASTED' : 'DRY-RUN PREVIEW'}
-              </span>
-              <span className="mono small">{result.txid}</span>
+      {result && (() => {
+        const outCount = Array.isArray(result.outputs)
+          ? result.outputs.length
+          : Object.keys(result.outputs || {}).length;
+        const inKinds = [...new Set((result.inputs || []).map(i => i.kind).filter(Boolean))];
+        const p2mrFallback = addrType === 'p2mr' && !inKinds.includes('p2mr');
+        return (
+          <div className="chart-card" style={{ marginTop: 14 }}>
+            <div className="card-head" style={{ flexWrap: 'wrap' }}>
+              <div className="row" style={{ margin: 0 }}>
+                <span className={`badge ${result.broadcast ? 'badge-ok' : 'badge-warn'}`}>
+                  {result.broadcast ? 'BROADCASTED' : 'DRY-RUN PREVIEW'}
+                </span>
+                <span className="mono small">{result.txid}</span>
+              </div>
+              <div className="row" style={{ margin: 0 }}>
+                <span className="badge badge-dim">{result.inputs?.length ?? 0} in ({inKinds.join('+') || '—'}) → {outCount} out</span>
+              </div>
             </div>
-            <span className="badge badge-dim">{result.inputs?.length ?? 0} in → {result.outputs?.length ?? 0} out</span>
-          </div>
 
-          <div className="kpi-grid" style={{ marginBottom: 10 }}>
-            <div className="card"><div className="card-label">Wire Size</div><div className="card-value">{result.size} B</div></div>
-            <div className="card"><div className="card-label">Virtual Size</div><div className="card-value">{result.vsize} vB</div></div>
-            <div className="card"><div className="card-label">Block Weight</div><div className="card-value">{result.weight} WU</div></div>
-            <div className="card"><div className="card-label">Miner Fee</div><div className="card-value">{result.fee_btq} BTQ</div></div>
-          </div>
+            {p2mrFallback && (
+              <div className="error-banner" style={{ background: 'rgba(251, 191, 36, 0.12)', borderColor: 'rgba(251, 191, 36, 0.45)', color: '#fbbf24', marginBottom: 10 }}>
+                <strong>Note:</strong> {fromNode}/{fromWallet} has no funded <code>p2mr</code> UTXOs yet, so this spent a <code>{inKinds[0] || 'classical'}</code> input and only sent <strong>TO</strong> a <code>p2mr</code> address (34 B output). Dilithium5 signature witness (~4.5 KB) only appears when <strong>spending FROM</strong> a funded <code>p2mr</code> UTXO.
+              </div>
+            )}
 
-          <details className="disclosure">
-            <summary>Inputs &amp; Outputs JSON</summary>
-            <pre className="mono">{JSON.stringify({ inputs: result.inputs, outputs: result.outputs }, null, 2)}</pre>
-          </details>
-        </div>
-      )}
+            <div className="kpi-grid" style={{ marginBottom: 10 }}>
+              <div className="card"><div className="card-label">Wire Size</div><div className="card-value">{result.size} B</div></div>
+              <div className="card"><div className="card-label">Virtual Size</div><div className="card-value">{result.vsize} vB</div></div>
+              <div className="card"><div className="card-label">Block Weight</div><div className="card-value">{result.weight} WU</div></div>
+              <div className="card"><div className="card-label">Miner Fee</div><div className="card-value">{result.fee_btq} BTQ</div></div>
+            </div>
+
+            <details className="disclosure">
+              <summary>Inputs &amp; Outputs JSON</summary>
+              <pre className="mono">{JSON.stringify({ inputs: result.inputs, outputs: result.outputs }, null, 2)}</pre>
+            </details>
+          </div>
+        );
+      })()}
 
       {profile && (
         <div className="card" style={{ marginTop: 14 }}>

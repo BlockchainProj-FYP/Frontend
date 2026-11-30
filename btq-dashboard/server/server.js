@@ -282,7 +282,8 @@ app.post('/api/testbed/tx/create', async (req, res) => {
     if (!VALID_NODES.has(toNode)) throw new Error('Invalid toNode');
     if (!VALID_ID.test(fromWallet) || !VALID_ID.test(toWallet)) throw new Error('Invalid wallet name');
     if (!VALID_ADDR_TYPES.has(addrType)) throw new Error('Invalid addrType');
-    if (toAddress && !/^[A-Za-z0-9]+$/.test(toAddress)) throw new Error('Invalid toAddress');
+    const cleanToAddress = String(toAddress || '').trim();
+    if (cleanToAddress && !/^[A-Za-z0-9]+$/.test(cleanToAddress)) throw new Error('Invalid toAddress');
 
     const args = [
       'send-custom',
@@ -294,7 +295,7 @@ app.post('/api/testbed/tx/create', async (req, res) => {
       '--n-in', String(Math.max(1, Math.min(10, Number(nIn) || 1))),
       '--n-out', String(Math.max(1, Math.min(10, Number(nOut) || 2))),
     ];
-    if (toAddress) args.push('--to-address', toAddress);
+    if (cleanToAddress) args.push('--to-address', cleanToAddress);
     if (dryRun) args.push('--dry-run');
 
     const result = await runPyJson('deploy/tx_workload.py', args);
