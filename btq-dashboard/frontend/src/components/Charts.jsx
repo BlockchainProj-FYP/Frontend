@@ -213,20 +213,21 @@ export function CrossRunBarSvg({ runs = [], metric = 'wan_p50', selectedRunId, o
   const [hover, setHover] = useState(null);
 
   const getVal = (r) => {
-    if (metric === 'wan_p50') return r.wan?.p50_ms ?? r.network?.p50_ms ?? 0;
-    if (metric === 'wan_p95') return r.wan?.p95_ms ?? r.network?.p95_ms ?? 0;
-    if (metric === 'lan_p50') return r.lan?.p50_ms ?? 0;
-    if (metric === 'tx_p50') return r.tx?.p50_ms ?? 0;
-    if (metric === 'weight') return r.block_stats?.avg_weight ?? 0;
-    return 0;
+    if (metric === 'wan_p50') return r.wan?.p50_ms ?? r.network?.p50_ms ?? null;
+    if (metric === 'wan_p95') return r.wan?.p95_ms ?? r.network?.p95_ms ?? null;
+    if (metric === 'lan_p50') return r.lan?.p50_ms ?? null;
+    if (metric === 'tx_p50') return r.tx?.p50_ms ?? null;
+    if (metric === 'weight') return r.block_stats?.avg_weight ?? null;
+    return null;
   };
 
-  const valid = runs.filter(r => getVal(r) > 0);
-  if (valid.length === 0) {
+  const valid = runs;
+  const numericVals = valid.map(getVal).filter(v => v != null && Number.isFinite(Number(v)));
+  if (valid.length === 0 || numericVals.length === 0) {
     return <div className="small" style={{ padding: 20 }}>No numeric samples for this metric across the filtered runs.</div>;
   }
 
-  const maxV = Math.max(1, ...valid.map(getVal)) * 1.12;
+  const maxV = Math.max(1, ...numericVals.map(v => Math.max(0, Number(v)))) * 1.12;
   const W = 760;
   const H = 220;
   const padL = 48;
@@ -256,29 +257,32 @@ export function CrossRunBarSvg({ runs = [], metric = 'wan_p50', selectedRunId, o
         })}
 
         {valid.map((r, i) => {
-          const val = getVal(r);
-          const bh = (val / maxV) * plotH;
+          const rawVal = getVal(r);
+          const posVal = rawVal != null ? Math.max(0, Number(rawVal)) : 0;
+          const bh = (posVal / maxV) * plotH;
           const x = padL + i * step + (step - barW) / 2;
-          const y = padT + plotH - bh;
-          const fill = SERIES_COLORS[r.series] || SERIES_COLORS.other;
+          const drawH = rawVal == null ? 2 : Math.max(3, bh);
+          const y = padT + plotH - drawH;
           const isSel = r.run_id === selectedRunId;
+          const fill = rawVal == null ? '#334155' : (SERIES_COLORS[r.series] || SERIES_COLORS.other);
+          const barOpacity = rawVal == null ? 0.35 : (rawVal <= 0 ? 0.45 : (isSel ? 1 : 0.75));
           const label = r.run_id.length > 12 ? `${r.run_id.slice(0, 11)}…` : r.run_id;
           return (
             <g
               key={r.run_id}
               style={{ cursor: 'pointer' }}
               onClick={() => onSelect && onSelect(r.run_id)}
-              onMouseEnter={() => setHover({ r, val })}
+              onMouseEnter={() => setHover({ r, val: rawVal })}
               onMouseLeave={() => setHover(null)}
             >
               <rect
                 x={x}
                 y={y}
                 width={barW}
-                height={Math.max(2, bh)}
+                height={drawH}
                 rx="3"
                 fill={fill}
-                opacity={isSel ? 1 : 0.72}
+                opacity={barOpacity}
                 stroke={isSel ? '#ffffff' : 'none'}
                 strokeWidth={isSel ? 1.5 : 0}
               />
@@ -301,7 +305,9 @@ export function CrossRunBarSvg({ runs = [], metric = 'wan_p50', selectedRunId, o
         {hover ? (
           <span>
             <strong className="mono" style={{ color: '#e6edf3' }}>{hover.r.run_id}</strong> ({hover.r.series}):{' '}
-            <span className="mono" style={{ color: '#38bdf8' }}>{hover.val.toFixed(metric === 'weight' ? 0 : 2)} {unit}</span>
+            <span className="mono" style={{ color: '#38bdf8' }}>
+              {hover.val == null ? 'no sample' : `${Number(hover.val).toFixed(metric === 'weight' ? 0 : 2)} ${unit}`}
+            </span>
             {hover.r.blocks ? ` · ${hover.r.blocks} blocks` : ''}
             {hover.r.unique_txs ? ` · ${hover.r.unique_txs} txs` : ''}
           </span>
