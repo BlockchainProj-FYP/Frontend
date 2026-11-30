@@ -73,6 +73,7 @@ export default function TxFlowTable({ txs = [], walletMap = {} }) {
               <th>To (Node / Wallet · Addr)</th>
               <th>Amount</th>
               <th>Type</th>
+              <th style={{ textAlign: 'right' }}>Size</th>
             </tr>
           </thead>
           <tbody>
@@ -119,6 +120,9 @@ export default function TxFlowTable({ txs = [], walletMap = {} }) {
                         </span>
                       ))}
                     </div>
+                  </td>
+                  <td className="mono" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    {tx.size != null ? `${tx.size} B` : '—'}
                   </td>
                 </tr>
               );
