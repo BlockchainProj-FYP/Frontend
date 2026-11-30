@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { apiGet, apiPost } from '../api';
 import { StackedBar } from '../components/Charts';
 
-const NODES = ['node1', 'node2', 'node3', 'node4'];
+const NODES = ['node1', 'node2', 'node3', 'node4', 'node5', 'node6'];
 const WALLETS_BY_NODE = {
   node1: ['retail_modern', 'exchange_hot', 'txbench', 'miner'],
-  node2: ['retail_modern', 'legacy_svc', 'txbench'],
-  node3: ['retail_modern', 'exchange_hot', 'txbench'],
-  node4: ['retail_modern', 'legacy_svc', 'txbench'],
+  node2: ['retail_modern', 'legacy_svc', 'txbench', 'miner'],
+  node3: ['retail_modern', 'exchange_hot', 'txbench', 'miner'],
+  node4: ['retail_modern', 'legacy_svc', 'txbench', 'miner'],
+  node5: ['retail_modern', 'exchange_hot', 'txbench', 'miner'],
+  node6: ['retail_modern', 'legacy_svc', 'txbench', 'miner'],
 };
 
 export default function TxStudio() {

@@ -280,7 +280,7 @@ export default function Analytics() {
                 <summary>Per-Block Arrivals Table</summary>
                 <div className="table-wrap" style={{ border: 'none' }}>
                   <table className="table">
-                    <thead><tr><th>Height</th><th>Origin</th><th>Txs</th><th>Weight</th><th>node1</th><th>node2</th><th>node3</th><th>node4</th></tr></thead>
+                    <thead><tr><th>Height</th><th>Origin</th><th>Txs</th><th>Weight</th><th>node1</th><th>node2</th><th>node3</th><th>node4</th><th>node5</th><th>node6</th></tr></thead>
                     <tbody>
                       {(reportA.blocks || []).map((b, i) => (
                         <tr key={b.block_id}>
@@ -288,7 +288,7 @@ export default function Analytics() {
                           <td className="mono">{b.origin || '—'}</td>
                           <td className="mono">{b.tx_count ?? '—'}</td>
                           <td className="mono">{b.weight ?? '—'}</td>
-                          {['node1', 'node2', 'node3', 'node4'].map(n => (
+                          {['node1', 'node2', 'node3', 'node4', 'node5', 'node6'].map(n => (
                             <td key={n} className="mono small">
                               {b.arrivals?.[n] != null ? `${b.arrivals[n]}ms` : '—'}
                             </td>

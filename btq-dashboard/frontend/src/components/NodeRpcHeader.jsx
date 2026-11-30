@@ -21,7 +21,7 @@ export default function NodeRpcHeader({ title, sub }) {
         </div>
         <div className="row" style={{ margin: 0 }}>
           <div className="tabs">
-            {['node1', 'node2', 'node3', 'node4'].map(n => (
+            {['node1', 'node2', 'node3', 'node4', 'node5', 'node6'].map(n => (
               <button key={n} className={`tab ${selectedNode === n ? 'active' : ''}`} onClick={() => setSelectedNode(n)}>
                 {n}
               </button>

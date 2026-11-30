@@ -4,7 +4,7 @@ import { apiGet, apiPost } from '../api';
 import { getCached, setCached } from '../cacheStore';
 import TxFlowTable, { shortId } from '../components/TxFlowTable';
 
-const NODES = ['node1', 'node2', 'node3', 'node4'];
+const NODES = ['node1', 'node2', 'node3', 'node4', 'node5', 'node6'];
 
 export default function Mining() {
   const [node, setNode] = useState('node1');

@@ -24,9 +24,11 @@ const REMOTE_SSH = {
   node2: 'ubuntu@84.235.244.35',
   node3: 'ubuntu@130.210.56.76',
   node4: 'ubuntu@132.226.188.199',
+  node5: 'ubuntu@139.185.54.59',
+  node6: 'ubuntu@139.185.60.229',
 };
 
-const VALID_NODES = new Set(['node1', 'node2', 'node3', 'node4']);
+const VALID_NODES = new Set(['node1', 'node2', 'node3', 'node4', 'node5', 'node6']);
 const VALID_ID = /^[A-Za-z0-9._-]+$/;
 const VALID_ADDR_TYPES = new Set(['mixed', 'bech32', 'bech32m', 'p2sh-segwit', 'legacy', 'p2mr']);
 

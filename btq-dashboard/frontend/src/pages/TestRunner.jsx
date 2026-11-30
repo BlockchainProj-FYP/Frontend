@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiGet, apiPost } from '../api';
 
-const NODES = ['node1', 'node2', 'node3', 'node4'];
+const NODES = ['node1', 'node2', 'node3', 'node4', 'node5', 'node6'];
 const TX_TYPES = [
   ['mixed', 'mixed (E1 Calibrated)'],
   ['p2mr', 'p2mr (E2 Dilithium5)'],

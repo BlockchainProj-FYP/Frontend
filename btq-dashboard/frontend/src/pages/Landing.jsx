@@ -74,9 +74,10 @@ export default function Landing() {
             className="hero-img"
           />
           <div className="hero-img-caption">
-            <span className="badge badge-classical">node1 + node2 (Hussain LAN ~0.4ms)</span>
-            <span className="badge badge-warn">node3 + node4 (Abyaan LAN ~0.8ms)</span>
-            <span className="badge badge-ok">WAN Bridge ~32ms</span>
+            <span className="badge badge-classical">node1 + node2 (Hussain LAN)</span>
+            <span className="badge badge-warn">node3 + node4 (Abyaan LAN)</span>
+            <span className="badge badge-pqc">node5 + node6 (DRP LAN)</span>
+            <span className="badge badge-ok">K6 Full Mesh</span>
           </div>
         </div>
       </section>

@@ -54,25 +54,37 @@ export function StackedBar({ items, total: explicitTotal }) {
 }
 
 const NODE_POS = {
-  node1: { x: 139, y: 104, region: 'Hussain · LAN', ip: '145.241.118.62' },
-  node2: { x: 139, y: 264, region: 'Hussain · LAN', ip: '84.235.244.35' },
-  node3: { x: 581, y: 104, region: 'Abyaan · LAN', ip: '130.210.56.76' },
-  node4: { x: 581, y: 264, region: 'Abyaan · LAN', ip: '132.226.188.199' },
+  node1: { x: 118, y: 128, region: 'Hussain · Dubai-A', ip: '145.241.118.62' },
+  node2: { x: 118, y: 286, region: 'Hussain · Dubai-A', ip: '84.235.244.35' },
+  node5: { x: 380, y: 76, region: 'DRP · Dubai-B', ip: '139.185.54.59' },
+  node6: { x: 380, y: 336, region: 'DRP · Dubai-B', ip: '139.185.60.229' },
+  node3: { x: 642, y: 128, region: 'Abyaan · Mumbai', ip: '130.210.56.76' },
+  node4: { x: 642, y: 286, region: 'Abyaan · Mumbai', ip: '132.226.188.199' },
 };
 
 const PAIRS = [
-  { a: 'node1', b: 'node2', t: 0.54 },
-  { a: 'node3', b: 'node4', t: 0.54 },
-  { a: 'node1', b: 'node3', t: 0.5 },
-  { a: 'node2', b: 'node4', t: 0.5 },
-  { a: 'node1', b: 'node4', t: 0.33 },
-  { a: 'node2', b: 'node3', t: 0.67 },
+  { a: 'node1', b: 'node2', t: 0.50, pill: true },
+  { a: 'node3', b: 'node4', t: 0.50, pill: true },
+  { a: 'node5', b: 'node6', t: 0.50, pill: true },
+  { a: 'node1', b: 'node5', t: 0.50, pill: true },
+  { a: 'node5', b: 'node3', t: 0.50, pill: true },
+  { a: 'node2', b: 'node6', t: 0.50, pill: true },
+  { a: 'node6', b: 'node4', t: 0.50, pill: true },
+  { a: 'node1', b: 'node3', t: 0.25, pill: true },
+  { a: 'node2', b: 'node4', t: 0.75, pill: true },
+  { a: 'node1', b: 'node4', t: 0.30, pill: false },
+  { a: 'node2', b: 'node3', t: 0.70, pill: false },
+  { a: 'node1', b: 'node6', t: 0.35, pill: false },
+  { a: 'node2', b: 'node5', t: 0.65, pill: false },
+  { a: 'node5', b: 'node4', t: 0.65, pill: false },
+  { a: 'node6', b: 'node3', t: 0.35, pill: false },
 ];
 
 export function NetworkTopologySvg({ cluster, peersMatrix = [], selectedNode, onSelectNode }) {
   const [hoverEdge, setHoverEdge] = useState(null);
   const nodeMap = {};
   (cluster?.nodes || []).forEach(n => { nodeMap[n.node] = n; });
+  const peerGoal = Math.max(1, Object.keys(NODE_POS).length - 1);
 
   const linkBetween = (a, b) => {
     const fwd = peersMatrix.find(m => m.from === a && m.to === b);
@@ -80,37 +92,46 @@ export function NetworkTopologySvg({ cluster, peersMatrix = [], selectedNode, on
     const up = Boolean(fwd?.connected || rev?.connected);
     const pings = [fwd?.min_ping_ms, rev?.min_ping_ms].filter(x => x != null);
     const ping = pings.length ? (pings.reduce((s, v) => s + v, 0) / pings.length).toFixed(1) : null;
-    const isLan = (a === 'node1' && b === 'node2') || (a === 'node3' && b === 'node4');
+    const isLan =
+      (a === 'node1' && b === 'node2') ||
+      (a === 'node3' && b === 'node4') ||
+      (a === 'node5' && b === 'node6');
     return { up, ping, isLan, fwd, rev };
   };
 
   return (
     <div style={{ position: 'relative' }}>
-      <svg viewBox="0 0 720 340" style={{ width: '100%', height: 'auto', display: 'block' }}>
+      <svg viewBox="0 0 760 404" style={{ width: '100%', height: 'auto', display: 'block' }}>
         {/* Header Title */}
-        <text x="360" y="18" textAnchor="middle" fill="#8b9bb0" fontSize="10.5" fontWeight="600" letterSpacing="0.06em">
-          K4 FULL P2P MESH · BIP324 v2 · WAN BRIDGE
+        <text x="380" y="16" textAnchor="middle" fill="#8b9bb0" fontSize="10.5" fontWeight="600" letterSpacing="0.06em">
+          K6 FULL P2P MESH · BIP324 v2 · 3 TENANCIES
         </text>
 
         {/* Region Enclosures */}
-        <rect x="24" y="34" width="230" height="292" rx="14" fill="rgba(56, 189, 248, 0.04)" stroke="rgba(56, 189, 248, 0.25)" strokeDasharray="5 4" />
-        <text x="139" y="54" textAnchor="middle" fill="#38bdf8" fontSize="11" fontWeight="700" letterSpacing="0.04em">
-          HUSSAIN REGION · LAN
+        <rect x="28" y="56" width="180" height="292" rx="14" fill="rgba(56, 189, 248, 0.04)" stroke="rgba(56, 189, 248, 0.25)" strokeDasharray="5 4" />
+        <text x="118" y="76" textAnchor="middle" fill="#38bdf8" fontSize="10.5" fontWeight="700" letterSpacing="0.04em">
+          HUSSAIN · DUBAI-A
         </text>
 
-        <rect x="466" y="34" width="230" height="292" rx="14" fill="rgba(251, 191, 36, 0.04)" stroke="rgba(251, 191, 36, 0.25)" strokeDasharray="5 4" />
-        <text x="581" y="54" textAnchor="middle" fill="#fbbf24" fontSize="11" fontWeight="700" letterSpacing="0.04em">
-          ABYAAN REGION · LAN
+        <rect x="304" y="24" width="152" height="368" rx="14" fill="rgba(192, 132, 252, 0.04)" stroke="rgba(192, 132, 252, 0.25)" strokeDasharray="5 4" />
+        <text x="380" y="40" textAnchor="middle" fill="#c084fc" fontSize="10.5" fontWeight="700" letterSpacing="0.04em">
+          DRP · DUBAI-B
+        </text>
+
+        <rect x="552" y="56" width="180" height="292" rx="14" fill="rgba(251, 191, 36, 0.04)" stroke="rgba(251, 191, 36, 0.25)" strokeDasharray="5 4" />
+        <text x="642" y="76" textAnchor="middle" fill="#fbbf24" fontSize="10.5" fontWeight="700" letterSpacing="0.04em">
+          ABYAAN · MUMBAI
         </text>
 
         {/* Edges */}
-        {PAIRS.map(({ a, b, t }) => {
+        {PAIRS.map(({ a, b, t, pill }) => {
           const p1 = NODE_POS[a];
           const p2 = NODE_POS[b];
           const info = linkBetween(a, b);
           const hasMatrix = peersMatrix.length > 0;
+          const isHover = hoverEdge?.a === a && hoverEdge?.b === b;
           const stroke = !hasMatrix
-            ? (info.isLan ? 'rgba(56,189,248,0.45)' : 'rgba(52,211,153,0.35)')
+            ? (info.isLan ? 'rgba(56,189,248,0.45)' : 'rgba(52,211,153,0.30)')
             : info.up
               ? (info.isLan ? '#38bdf8' : '#34d399')
               : '#f87171';
@@ -123,17 +144,18 @@ export function NetworkTopologySvg({ cluster, peersMatrix = [], selectedNode, on
               onMouseEnter={() => setHoverEdge({ a, b, ...info })}
               onMouseLeave={() => setHoverEdge(null)}
             >
+              <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke="transparent" strokeWidth="10" />
               <line
                 x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y}
                 stroke={stroke}
-                strokeWidth={hoverEdge?.a === a && hoverEdge?.b === b ? 3 : 1.75}
+                strokeWidth={isHover ? 3 : 1.5}
                 strokeDasharray={hasMatrix && !info.up ? '4 4' : undefined}
-                opacity={0.85}
+                opacity={hoverEdge && !isHover ? 0.22 : 0.82}
               />
-              {info.ping && (
+              {info.ping && (isHover || (!hoverEdge && pill)) && (
                 <g transform={`translate(${lx}, ${ly})`}>
-                  <rect x="-25" y="-9.5" width="50" height="19" rx="9" fill="#0b0f14" stroke={stroke} strokeWidth="1.2" />
-                  <text x="0" y="3.5" textAnchor="middle" fill="#e6edf3" fontSize="9.5" fontFamily="monospace">
+                  <rect x="-23" y="-9" width="46" height="18" rx="8" fill="#0b0f14" stroke={stroke} strokeWidth="1.1" />
+                  <text x="0" y="3.5" textAnchor="middle" fill="#e6edf3" fontSize="9" fontFamily="monospace">
                     {info.ping}ms
                   </text>
                 </g>
@@ -155,17 +177,17 @@ export function NetworkTopologySvg({ cluster, peersMatrix = [], selectedNode, on
               style={{ cursor: onSelectNode ? 'pointer' : 'default' }}
               onClick={() => onSelectNode && onSelectNode(name)}
             >
-              {active && <circle r="33" fill="none" stroke="#38bdf8" strokeWidth="2" opacity="0.75" />}
-              <circle r="26" fill="#121821" stroke={ring} strokeWidth="2.5" />
-              <text x="0" y="-3" textAnchor="middle" fill="#e6edf3" fontSize="12.5" fontWeight="700" fontFamily="monospace">
+              {active && <circle r="31" fill="none" stroke="#38bdf8" strokeWidth="2" opacity="0.75" />}
+              <circle r="24" fill="#121821" stroke={ring} strokeWidth="2.5" />
+              <text x="0" y="-3" textAnchor="middle" fill="#e6edf3" fontSize="12" fontWeight="700" fontFamily="monospace">
                 {name}
               </text>
-              <text x="0" y="12" textAnchor="middle" fill="#8b9bb0" fontSize="10" fontFamily="monospace">
+              <text x="0" y="11" textAnchor="middle" fill="#8b9bb0" fontSize="9.5" fontFamily="monospace">
                 {st?.mesh?.height != null ? `#${st.mesh.height}` : pos.ip.split('.')[0]}
               </text>
               {st?.clock?.rms_ms != null && (
-                <text x="0" y="42" textAnchor="middle" fill="#8b9bb0" fontSize="9.5" fontFamily="monospace">
-                  clk {st.clock.rms_ms}ms · {st.mesh?.peer_ips?.length ?? 0}/3
+                <text x="0" y="38" textAnchor="middle" fill="#8b9bb0" fontSize="9" fontFamily="monospace">
+                  clk {st.clock.rms_ms}ms · {st.mesh?.peer_ips?.length ?? 0}/{peerGoal}
                 </text>
               )}
             </g>
@@ -467,10 +489,12 @@ export function SkewVectorSvg({ pair }) {
 }
 
 const MF_NODES = {
-  node1: { x: 105, y: 80, region: 'Hussain · LAN', accent: '#38bdf8' },
-  node2: { x: 105, y: 245, region: 'Hussain · LAN', accent: '#34d399' },
-  node3: { x: 655, y: 80, region: 'Abyaan · LAN', accent: '#a78bfa' },
-  node4: { x: 655, y: 245, region: 'Abyaan · LAN', accent: '#fbbf24' },
+  node1: { x: 100, y: 132, region: 'Hussain · Dubai', accent: '#38bdf8' },
+  node2: { x: 100, y: 300, region: 'Hussain · Dubai', accent: '#34d399' },
+  node5: { x: 390, y: 74, region: 'DRP · Dubai', accent: '#c084fc' },
+  node6: { x: 390, y: 354, region: 'DRP · Dubai', accent: '#f472b6' },
+  node3: { x: 680, y: 132, region: 'Abyaan · Mumbai', accent: '#a78bfa' },
+  node4: { x: 680, y: 300, region: 'Abyaan · Mumbai', accent: '#fbbf24' },
 };
 
 export function MoneyFlowSvg({ nodeFlows = [], minerStats = {} }) {
@@ -494,17 +518,15 @@ export function MoneyFlowSvg({ nodeFlows = [], minerStats = {} }) {
     const dist = Math.hypot(dx, dy) || 1;
     const ux = dx / dist;
     const uy = dy / dist;
-    // Perpendicular unit vector so from->to and to->from curve on opposite sides
     const px = -uy;
     const py = ux;
-    const curve = fromId[4] === toId[4] || Math.abs(dx) < 20 ? 34 : 28;
-    const startX = a.x + ux * 86 + px * 8;
-    const startY = a.y + uy * 44 + py * 8;
-    const endX = b.x - ux * 92 + px * 8;
-    const endY = b.y - uy * 48 + py * 8;
+    const curve = Math.abs(dx) < 20 ? 34 : 26;
+    const startX = a.x + ux * 80 + px * 7;
+    const startY = a.y + uy * 40 + py * 7;
+    const endX = b.x - ux * 86 + px * 7;
+    const endY = b.y - uy * 44 + py * 7;
     const cx = (startX + endX) / 2 + px * curve;
     const cy = (startY + endY) / 2 + py * curve;
-    // Midpoint on quadratic bezier t=0.5
     const mx = 0.25 * startX + 0.5 * cx + 0.25 * endX;
     const my = 0.25 * startY + 0.5 * cy + 0.25 * endY;
     return { d: `M ${startX.toFixed(1)} ${startY.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${endX.toFixed(1)} ${endY.toFixed(1)}`, mx, my };
@@ -512,7 +534,7 @@ export function MoneyFlowSvg({ nodeFlows = [], minerStats = {} }) {
 
   return (
     <div style={{ position: 'relative' }}>
-      <svg viewBox="0 0 760 330" style={{ width: '100%', height: 'auto', display: 'block' }}>
+      <svg viewBox="0 0 780 426" style={{ width: '100%', height: 'auto', display: 'block' }}>
         <defs>
           <marker id="mfArrowCyan" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto">
             <polygon points="0 0, 7 3.5, 0 7" fill="#38bdf8" />
@@ -522,7 +544,7 @@ export function MoneyFlowSvg({ nodeFlows = [], minerStats = {} }) {
           </marker>
         </defs>
 
-        <text x="380" y="18" textAnchor="middle" fill="#8b9bb0" fontSize="10.5" fontWeight="600" letterSpacing="0.06em">
+        <text x="390" y="18" textAnchor="middle" fill="#8b9bb0" fontSize="10.5" fontWeight="600" letterSpacing="0.06em">
           CROSS-NODE VALUE FLOW &amp; MINING COMPETITION (CLICK A NODE OR HOVER AN EDGE)
         </text>
 
@@ -554,8 +576,8 @@ export function MoneyFlowSvg({ nodeFlows = [], minerStats = {} }) {
               />
               {(isFocus || (!focusNode && !hoverEdge && edge.btq >= maxBtq * 0.35)) && (
                 <g transform={`translate(${geom.mx}, ${geom.my})`}>
-                  <rect x="-34" y="-10" width="68" height="19" rx="5" fill="#0d141d" stroke="rgba(56,189,248,0.4)" />
-                  <text x="0" y="3" textAnchor="middle" fill="#e6edf3" fontSize="9.5" fontFamily="monospace">
+                  <rect x="-32" y="-9.5" width="64" height="18" rx="5" fill="#0d141d" stroke="rgba(56,189,248,0.4)" />
+                  <text x="0" y="3" textAnchor="middle" fill="#e6edf3" fontSize="9" fontFamily="monospace">
                     {Number(edge.btq).toFixed(2)} BTQ
                   </text>
                 </g>
@@ -572,31 +594,31 @@ export function MoneyFlowSvg({ nodeFlows = [], minerStats = {} }) {
           return (
             <g
               key={id}
-              transform={`translate(${pos.x - 84}, ${pos.y - 42})`}
+              transform={`translate(${pos.x - 78}, ${pos.y - 38})`}
               style={{ cursor: 'pointer' }}
               onClick={() => setFocusNode(active ? null : id)}
             >
               <rect
-                width="168"
-                height="84"
+                width="156"
+                height="76"
                 rx="10"
                 fill="#111822"
                 stroke={active ? pos.accent : 'rgba(255,255,255,0.14)'}
                 strokeWidth={active ? 2.2 : 1.2}
               />
-              <text x="12" y="20" fill="#e6edf3" fontSize="13" fontWeight="700" fontFamily="monospace">
+              <text x="10" y="18" fill="#e6edf3" fontSize="12" fontWeight="700" fontFamily="monospace">
                 {id}
               </text>
-              <text x="156" y="19" textAnchor="end" fill="#8b9bb0" fontSize="9.5">
+              <text x="146" y="18" textAnchor="end" fill="#8b9bb0" fontSize="8.5">
                 {pos.region}
               </text>
-              <text x="12" y="39" fill="#34d399" fontSize="10.5" fontFamily="monospace">
+              <text x="10" y="35" fill="#34d399" fontSize="10" fontFamily="monospace">
                 {ms.accepted} won{ms.unaccepted > 0 ? ` · ${ms.unaccepted} stale` : ''}
               </text>
-              <text x="12" y="56" fill="#cbd5e1" fontSize="10" fontFamily="monospace">
+              <text x="10" y="51" fill="#cbd5e1" fontSize="9.5" fontFamily="monospace">
                 Mined: {Number(ms.coinbase_btq || 0).toFixed(2)} BTQ
               </text>
-              <text x="12" y="72" fill="#8b9bb0" fontSize="9.5" fontFamily="monospace">
+              <text x="10" y="66" fill="#8b9bb0" fontSize="9" fontFamily="monospace">
                 Out {tot.sent.toFixed(2)} · In {tot.recv.toFixed(2)}
               </text>
             </g>
@@ -604,7 +626,7 @@ export function MoneyFlowSvg({ nodeFlows = [], minerStats = {} }) {
         })}
 
         {/* Footer inspection status */}
-        <text x="380" y="320" textAnchor="middle" fill="#8b9bb0" fontSize="10.5" fontFamily="monospace">
+        <text x="390" y="416" textAnchor="middle" fill="#8b9bb0" fontSize="10.5" fontFamily="monospace">
           {hoverEdge
             ? `${hoverEdge.from} -> ${hoverEdge.to}: ${Number(hoverEdge.btq).toFixed(4)} BTQ across ${hoverEdge.outputs} outputs`
             : focusNode

@@ -93,7 +93,7 @@ export default function App() {
             <span className="brand-dot" />
             <span>BTQ Testbed</span>
           </div>
-          <div className="brand-sub">4-VM Geo-Distributed Mesh</div>
+          <div className="brand-sub">6-VM Geo-Distributed Mesh</div>
         </Link>
 
         {NAV_GROUPS.map(group => (
@@ -120,6 +120,8 @@ export default function App() {
             <option value="node2">node2 · VM 84 (Hussain)</option>
             <option value="node3">node3 · VM 130 (Abyaan)</option>
             <option value="node4">node4 · VM 132 (Abyaan)</option>
+            <option value="node5">node5 · DRP-1 (Dubai)</option>
+            <option value="node6">node6 · DRP-2 (Dubai)</option>
           </select>
         </div>
       </nav>
@@ -130,7 +132,7 @@ export default function App() {
             <span className="pill">
               <span className={`dot ${meshPass === true ? 'green' : meshPass === false ? 'red' : 'amber'}`} />
               <span>Mesh</span>
-              <strong>{meshPass === true ? '4/4 PASS' : meshPass === false ? 'ISSUE' : 'Checking…'}</strong>
+              <strong>{meshPass === true ? `${pulse?.nodes?.length || 6}/${pulse?.nodes?.length || 6} PASS` : meshPass === false ? 'ISSUE' : 'Checking…'}</strong>
             </span>
             <span className="pill">
               <span>Tip</span>

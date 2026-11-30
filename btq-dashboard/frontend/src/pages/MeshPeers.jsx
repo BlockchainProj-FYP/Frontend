@@ -3,7 +3,7 @@ import { apiGet, rpc } from '../api';
 import { getCached, setCached } from '../cacheStore';
 import { NetworkTopologySvg } from '../components/Charts';
 
-const NODE_NAMES = ['node1', 'node2', 'node3', 'node4'];
+const NODE_NAMES = ['node1', 'node2', 'node3', 'node4', 'node5', 'node6'];
 
 export default function MeshPeers() {
   const [status, setStatus] = useState(() => getCached('cluster'));

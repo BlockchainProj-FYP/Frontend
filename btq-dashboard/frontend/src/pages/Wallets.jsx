@@ -69,7 +69,7 @@ export default function Wallets() {
       {err && <div className="error-banner">{err}</div>}
       {loading && wallets.length === 0 && (
         <div className="card" style={{ marginBottom: 16 }}>
-          <span className="small">Querying role wallets &amp; UTXOs across node1–node4…</span>
+          <span className="small">Querying role wallets &amp; UTXOs across node1–node6…</span>
         </div>
       )}
 
