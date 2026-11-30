@@ -637,3 +637,234 @@ export function MoneyFlowSvg({ nodeFlows = [], minerStats = {} }) {
     </div>
   );
 }
+
+export function TimeSeriesSvgPanel({ data }) {
+  const [hoverTime, setHoverTime] = useState(null);
+
+  if (!data || !data.duration_s) {
+    return <div className="small">No time-series events recorded for this run.</div>;
+  }
+
+  const dur = Math.max(1, Number(data.duration_s) || 1);
+  const snaps = data.snapshots || [];
+  const blocks = data.blocks || [];
+  const buckets = data.buckets || [];
+
+  const W = 780;
+  const padL = 54;
+  const padR = 52;
+  const plotW = W - padL - padR;
+  const sx = t => padL + (Math.max(0, Math.min(dur, Number(t) || 0)) / dur) * plotW;
+
+  const polyline = (pts) => pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => Math.round(dur * f));
+
+  // Chart 1: Mempool congestion sawtooth
+  const H1 = 155;
+  const maxKb = Math.max(5, ...snaps.map(s => Number(s.max_mempool_kb) || 0)) * 1.15;
+  const sy1 = kb => 24 + 106 * (1 - Math.max(0, kb) / maxKb);
+  const avgKbPts = snaps.map(s => ({ x: sx(s.t_s), y: sy1(s.avg_mempool_kb || 0) }));
+  const maxKbPts = snaps.map(s => ({ x: sx(s.t_s), y: sy1(s.max_mempool_kb || 0) }));
+  const area1 = avgKbPts.length
+    ? `${polyline(avgKbPts)} L ${avgKbPts[avgKbPts.length - 1].x.toFixed(1)} 130 L ${avgKbPts[0].x.toFixed(1)} 130 Z`
+    : '';
+
+  // Chart 2: Block Weight (bars) + Tx/s (line)
+  const H2 = 165;
+  const maxWu = Math.max(10000, ...blocks.map(b => Number(b.weight) || 0)) * 1.15;
+  const maxRate = Math.max(5, ...buckets.map(b => Number(b.tx_rate_s) || 0)) * 1.15;
+  const syWu = wu => 24 + 114 * (1 - Math.max(0, wu) / maxWu);
+  const syRate = r => 24 + 114 * (1 - Math.max(0, r) / maxRate);
+  const ratePts = buckets.map(b => ({ x: sx(b.t_mid_s), y: syRate(b.tx_rate_s || 0) }));
+  const barW = Math.min(12, Math.max(3, plotW / Math.max(25, blocks.length * 1.8)));
+
+  // Chart 3: Latency (WAN p95, WAN p50, hashtx p50)
+  const H3 = 165;
+  const latVals = [];
+  buckets.forEach(b => {
+    [b.wan_p95_ms, b.wan_p50_ms, b.hashtx_p50_ms].forEach(v => {
+      if (v != null && v > 0) latVals.push(Number(v));
+    });
+  });
+  const maxLat = Math.max(40, ...latVals) * 1.15;
+  const syLat = ms => 24 + 114 * (1 - Math.max(0, ms) / maxLat);
+  const wan95Pts = buckets.filter(b => b.wan_p95_ms != null).map(b => ({ x: sx(b.t_mid_s), y: syLat(Math.max(0, b.wan_p95_ms)) }));
+  const wan50Pts = buckets.filter(b => b.wan_p50_ms != null).map(b => ({ x: sx(b.t_mid_s), y: syLat(Math.max(0, b.wan_p50_ms)) }));
+  const tx50Pts = buckets.filter(b => b.hashtx_p50_ms != null).map(b => ({ x: sx(b.t_mid_s), y: syLat(Math.max(0, b.hashtx_p50_ms)) }));
+
+  const hoverBucket = hoverTime != null
+    ? buckets.find(b => hoverTime >= b.t_start_s && hoverTime <= b.t_end_s) || buckets[buckets.length - 1]
+    : null;
+  const hoverSnap = hoverTime != null && snaps.length
+    ? snaps.reduce((best, s) => (Math.abs(s.t_s - hoverTime) < Math.abs(best.t_s - hoverTime) ? s : best), snaps[0])
+    : null;
+
+  const onSvgMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const xSvg = ((e.clientX - rect.left) / rect.width) * W;
+    const t = ((xSvg - padL) / plotW) * dur;
+    if (t >= 0 && t <= dur) setHoverTime(t);
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Hover inspection bar */}
+      <div className="row" style={{ margin: 0, justifyContent: 'space-between', background: '#0e151f', padding: '7px 12px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.08)' }}>
+        <span className="small mono">
+          {hoverTime != null ? `t = ${hoverTime.toFixed(1)}s` : `Hover any chart to inspect readings across 0s → ${dur.toFixed(0)}s (${data.bucket_s}s buckets)`}
+        </span>
+        <span className="small mono" style={{ color: '#cbd5e1' }}>
+          {hoverBucket
+            ? `Tx rate: ${hoverBucket.tx_rate_s}/s · Won/Stale: ${hoverBucket.blocks_won}/${hoverBucket.blocks_stale} · WAN p50/p95: ${hoverBucket.wan_p50_ms ?? '—'}/${hoverBucket.wan_p95_ms ?? '—'} ms · hashtx p50: ${hoverBucket.hashtx_p50_ms ?? '—'} ms${hoverSnap ? ` · Mempool: ${hoverSnap.avg_mempool_txs} txs (${hoverSnap.avg_mempool_kb} KB)` : ''}`
+            : `${blocks.length} blocks · ${snaps.length} mempool snapshots`}
+        </span>
+      </div>
+
+      {/* Chart 1: Mempool Sawtooth */}
+      <div className="chart-card" style={{ padding: '12px 14px' }}>
+        <div className="card-head" style={{ marginBottom: 4 }}>
+          <h3 className="card-title">1. Mempool Congestion Sawtooth (KB) &amp; Block Clears</h3>
+          <div className="row" style={{ margin: 0, gap: 12 }}>
+            <span className="small"><span style={{ color: '#38bdf8' }}>●</span> Avg KB</span>
+            <span className="small"><span style={{ color: '#fbbf24' }}>┈</span> Max Node KB</span>
+            <span className="small"><span style={{ color: '#34d399' }}>╷</span> Block WON</span>
+            <span className="small"><span style={{ color: '#f59e0b' }}>╷</span> Block STALE</span>
+          </div>
+        </div>
+        {snaps.length === 0 ? (
+          <div className="small" style={{ padding: '12px 0' }}>No periodic mempool snapshots recorded for this older run — run a new timed test to see the live mempool sawtooth.</div>
+        ) : (
+          <svg
+            viewBox={`0 0 ${W} ${H1}`}
+            style={{ width: '100%', height: 'auto', display: 'block' }}
+            onMouseMove={onSvgMove}
+            onMouseLeave={() => setHoverTime(null)}
+          >
+            {[0, 0.5, 1].map(f => {
+              const y = 24 + 106 * (1 - f);
+              return (
+                <g key={f}>
+                  <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="rgba(255,255,255,0.06)" />
+                  <text x={padL - 6} y={y + 3} textAnchor="end" fill="#8b9bb0" fontSize="9.5" fontFamily="monospace">
+                    {(maxKb * f).toFixed(0)} KB
+                  </text>
+                </g>
+              );
+            })}
+            {blocks.map(b => (
+              <line
+                key={b.block_id}
+                x1={sx(b.t_s)} y1="24" x2={sx(b.t_s)} y2="130"
+                stroke={b.status === 'active' ? 'rgba(52,211,153,0.32)' : '#f59e0b'}
+                strokeWidth={b.status === 'active' ? 1 : 1.8}
+                strokeDasharray={b.status === 'active' ? '2 2' : undefined}
+              />
+            ))}
+            {area1 && <path d={area1} fill="rgba(56,189,248,0.16)" />}
+            {maxKbPts.length > 1 && <path d={polyline(maxKbPts)} fill="none" stroke="#fbbf24" strokeWidth="1.3" strokeDasharray="4 3" />}
+            {avgKbPts.length > 1 && <path d={polyline(avgKbPts)} fill="none" stroke="#38bdf8" strokeWidth="2.2" />}
+            {hoverTime != null && <line x1={sx(hoverTime)} y1="20" x2={sx(hoverTime)} y2="132" stroke="#e2e8f0" strokeWidth="1" opacity="0.55" />}
+            {ticks.map(t => (
+              <text key={t} x={sx(t)} y={H1 - 4} textAnchor="middle" fill="#8b9bb0" fontSize="9.5" fontFamily="monospace">{t}s</text>
+            ))}
+          </svg>
+        )}
+      </div>
+
+      {/* Chart 2: Block Weight & Tx/s */}
+      <div className="chart-card" style={{ padding: '12px 14px' }}>
+        <div className="card-head" style={{ marginBottom: 4 }}>
+          <h3 className="card-title">2. Poisson Block Weight (WU) &amp; Network Tx Rate (tx/s)</h3>
+          <div className="row" style={{ margin: 0, gap: 12 }}>
+            <span className="small"><span style={{ color: '#38bdf8' }}>▮</span> Won WU</span>
+            <span className="small"><span style={{ color: '#f59e0b' }}>▮</span> Stale WU</span>
+            <span className="small"><span style={{ color: '#34d399' }}>━</span> Tx/s (right axis)</span>
+          </div>
+        </div>
+        <svg
+          viewBox={`0 0 ${W} ${H2}`}
+          style={{ width: '100%', height: 'auto', display: 'block' }}
+          onMouseMove={onSvgMove}
+          onMouseLeave={() => setHoverTime(null)}
+        >
+          {[0, 0.5, 1].map(f => {
+            const y = 24 + 114 * (1 - f);
+            return (
+              <g key={f}>
+                <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="rgba(255,255,255,0.06)" />
+                <text x={padL - 6} y={y + 3} textAnchor="end" fill="#8b9bb0" fontSize="9.5" fontFamily="monospace">
+                  {Math.round((maxWu * f) / 1000)}k WU
+                </text>
+                <text x={W - padR + 6} y={y + 3} textAnchor="start" fill="#34d399" fontSize="9.5" fontFamily="monospace">
+                  {(maxRate * f).toFixed(0)}/s
+                </text>
+              </g>
+            );
+          })}
+          {blocks.map(b => {
+            const wu = Number(b.weight) || 0;
+            const y = syWu(wu);
+            const h = Math.max(2, 138 - y);
+            const isFork = b.status !== 'active';
+            return (
+              <rect
+                key={b.block_id}
+                x={sx(b.t_s) - barW / 2}
+                y={y}
+                width={barW}
+                height={h}
+                rx="1.5"
+                fill={isFork ? '#f59e0b' : '#38bdf8'}
+                opacity={isFork ? 0.95 : 0.72}
+              >
+                <title>{`t=${b.t_s}s · #${b.height ?? '?'} (${b.origin_node || '—'}, ${b.status}) · ${b.tx_count ?? 0} txs · ${wu} WU`}</title>
+              </rect>
+            );
+          })}
+          {ratePts.length > 1 && <path d={polyline(ratePts)} fill="none" stroke="#34d399" strokeWidth="2.2" />}
+          {hoverTime != null && <line x1={sx(hoverTime)} y1="20" x2={sx(hoverTime)} y2="140" stroke="#e2e8f0" strokeWidth="1" opacity="0.55" />}
+          {ticks.map(t => (
+            <text key={t} x={sx(t)} y={H2 - 4} textAnchor="middle" fill="#8b9bb0" fontSize="9.5" fontFamily="monospace">{t}s</text>
+          ))}
+        </svg>
+      </div>
+
+      {/* Chart 3: Propagation Delay Over Time */}
+      <div className="chart-card" style={{ padding: '12px 14px' }}>
+        <div className="card-head" style={{ marginBottom: 4 }}>
+          <h3 className="card-title">3. Propagation Latency Readings Over Time (ms)</h3>
+          <div className="row" style={{ margin: 0, gap: 12 }}>
+            <span className="small"><span style={{ color: '#fbbf24' }}>┈</span> WAN p95</span>
+            <span className="small"><span style={{ color: '#38bdf8' }}>━</span> WAN p50</span>
+            <span className="small"><span style={{ color: '#a78bfa' }}>━</span> hashtx p50</span>
+          </div>
+        </div>
+        <svg
+          viewBox={`0 0 ${W} ${H3}`}
+          style={{ width: '100%', height: 'auto', display: 'block' }}
+          onMouseMove={onSvgMove}
+          onMouseLeave={() => setHoverTime(null)}
+        >
+          {[0, 0.5, 1].map(f => {
+            const y = 24 + 114 * (1 - f);
+            return (
+              <g key={f}>
+                <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="rgba(255,255,255,0.06)" />
+                <text x={padL - 6} y={y + 3} textAnchor="end" fill="#8b9bb0" fontSize="9.5" fontFamily="monospace">
+                  {(maxLat * f).toFixed(0)}ms
+                </text>
+              </g>
+            );
+          })}
+          {wan95Pts.length > 1 && <path d={polyline(wan95Pts)} fill="none" stroke="#fbbf24" strokeWidth="1.6" strokeDasharray="4 3" />}
+          {wan50Pts.length > 1 && <path d={polyline(wan50Pts)} fill="none" stroke="#38bdf8" strokeWidth="2.1" />}
+          {tx50Pts.length > 1 && <path d={polyline(tx50Pts)} fill="none" stroke="#a78bfa" strokeWidth="2" />}
+          {hoverTime != null && <line x1={sx(hoverTime)} y1="20" x2={sx(hoverTime)} y2="140" stroke="#e2e8f0" strokeWidth="1" opacity="0.55" />}
+          {ticks.map(t => (
+            <text key={t} x={sx(t)} y={H3 - 4} textAnchor="middle" fill="#8b9bb0" fontSize="9.5" fontFamily="monospace">{t}s</text>
+          ))}
+        </svg>
+      </div>
+    </div>
+  );
+}

@@ -10,6 +10,7 @@ import {
   SERIES_COLORS,
   SkewVectorSvg,
   StackedBar,
+  TimeSeriesSvgPanel,
 } from '../components/Charts';
 import TxFlowTable, { shortId } from '../components/TxFlowTable';
 
@@ -32,6 +33,8 @@ export default function Analytics() {
   const [pairResult, setPairResult] = useState(null);
   const [replayData, setReplayData] = useState(null);
   const [replayLoading, setReplayLoading] = useState(false);
+  const [tsData, setTsData] = useState(null);
+  const [tsLoading, setTsLoading] = useState(false);
   const [walletMap, setWalletMap] = useState(null);
   const [selectedBlockId, setSelectedBlockId] = useState('');
   const [blockDetail, setBlockDetail] = useState(null);
@@ -78,9 +81,21 @@ export default function Analytics() {
 
   useEffect(() => {
     setReplayData(null);
+    setTsData(null);
     setSelectedBlockId('');
     setBlockDetail(null);
   }, [selectedRunId]);
+
+  useEffect(() => {
+    if (subTab !== 'timeseries' || !selectedRunId) return;
+    if (!tsData || tsData.run_id !== selectedRunId) {
+      setTsLoading(true);
+      apiGet(`/api/experiments/runs/${encodeURIComponent(selectedRunId)}/timeseries`)
+        .then(setTsData)
+        .catch(e => setError(e.message))
+        .finally(() => setTsLoading(false));
+    }
+  }, [subTab, selectedRunId]);
 
   useEffect(() => {
     if (subTab !== 'replay' || !selectedRunId) return;
@@ -193,6 +208,7 @@ export default function Analytics() {
             </div>
             <div className="tabs">
               <button className={`tab ${subTab === 'dist' ? 'active' : ''}`} onClick={() => setSubTab('dist')}>Latency Ranges</button>
+              <button className={`tab ${subTab === 'timeseries' ? 'active' : ''}`} onClick={() => setSubTab('timeseries')}>Time Series</button>
               <button className={`tab ${subTab === 'timeline' ? 'active' : ''}`} onClick={() => setSubTab('timeline')}>Per-Block Timeline</button>
               <button className={`tab ${subTab === 'replay' ? 'active' : ''}`} onClick={() => setSubTab('replay')}>Run Visualizer</button>
               <button className={`tab ${subTab === 'compare' ? 'active' : ''}`} onClick={() => setSubTab('compare')}>Compare Runs</button>
@@ -268,6 +284,49 @@ export default function Analytics() {
               </details>
             </div>
           )}
+
+          {subTab === 'timeseries' && (() => {
+            const snaps = tsData?.snapshots || [];
+            const tBlocks = tsData?.blocks || [];
+            const peakKb = snaps.length ? Math.max(...snaps.map(s => Number(s.max_mempool_kb) || 0)) : 0;
+            const peakTxs = snaps.length ? Math.max(...snaps.map(s => Number(s.max_mempool_txs) || 0)) : 0;
+            const maxClk = snaps.length ? Math.max(...snaps.map(s => Number(s.max_chrony_ms) || 0)) : null;
+            const minPeers = snaps.length ? Math.min(...snaps.map(s => s.min_peers ?? 99)) : null;
+            const staleCnt = tBlocks.filter(b => b.status !== 'active').length;
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {tsLoading && !tsData ? (
+                  <div className="chart-card small">Building time-series congestion &amp; latency telemetry...</div>
+                ) : tsData ? (
+                  <>
+                    <div className="kpi-grid">
+                      <div className="kpi-card">
+                        <div className="kpi-label">Run Duration</div>
+                        <div className="kpi-value">{Number(tsData.duration_s || 0).toFixed(1)} s</div>
+                        <div className="kpi-sub">Schedule: {tsData.meta?.extra?.tx_schedule || 'steady'} · bucket {tsData.bucket_s}s</div>
+                      </div>
+                      <div className="kpi-card">
+                        <div className="kpi-label">Poisson Blocks</div>
+                        <div className="kpi-value">{tBlocks.length - staleCnt} won{staleCnt > 0 ? ` · ${staleCnt} stale` : ''}</div>
+                        <div className="kpi-sub">Mean {tsData.meta?.mean_interval_s ?? '—'}s · compete={String(tsData.meta?.extra?.compete ?? false)}</div>
+                      </div>
+                      <div className="kpi-card">
+                        <div className="kpi-label">Peak Mempool Backlog</div>
+                        <div className="kpi-value">{snaps.length ? `${peakKb.toFixed(1)} KB` : '—'}</div>
+                        <div className="kpi-sub">{snaps.length ? `${peakTxs} unconfirmed txs peak` : 'Legacy run (no snapshots)'}</div>
+                      </div>
+                      <div className="kpi-card">
+                        <div className="kpi-label">Clock &amp; Mesh Health</div>
+                        <div className="kpi-value">{maxClk != null ? `${maxClk.toFixed(3)} ms` : '—'}</div>
+                        <div className="kpi-sub">{minPeers != null && minPeers < 99 ? `Min peers during run: ${minPeers}` : 'Max chrony drift across run'}</div>
+                      </div>
+                    </div>
+                    <TimeSeriesSvgPanel data={tsData} />
+                  </>
+                ) : null}
+              </div>
+            );
+          })()}
 
           {subTab === 'timeline' && (
             <div className="chart-card">

@@ -355,6 +355,15 @@ app.get('/api/experiments/runs/:runId/replay', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+app.get('/api/experiments/runs/:runId/timeseries', async (req, res) => {
+  try {
+    const { runId } = req.params;
+    if (!VALID_ID.test(runId)) throw new Error('Invalid runId');
+    const fresh = req.query.fresh === '1';
+    res.json(await cachedCall(`ts_${runId}`, 60000, fresh, () => runPyJson('deploy/cluster_inspect.py', ['run-timeseries', runId])));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.get('/api/experiments/pair', async (req, res) => {
   try {
     const fwd = String(req.query.fwd || '');
@@ -481,27 +490,33 @@ app.post('/api/experiments/run', (req, res) => {
       runId,
       origin = 'all',
       blocks = 15,
+      duration = 0,
       seed = 7,
       meanInterval = 2.0,
       txRate = 4.0,
       txType = 'mixed',
+      txSchedule = 'steady',
       clockGateMs = 2.5,
       compete = false,
     } = req.body;
     if (!runId || !VALID_ID.test(runId)) throw new Error('Valid runId is required (alphanumeric, _, -, .)');
     if (origin !== 'all' && !VALID_NODES.has(origin)) throw new Error('Invalid origin');
     if (!VALID_ADDR_TYPES.has(txType)) throw new Error('Invalid txType');
+    if (txSchedule !== 'steady' && txSchedule !== 'wave') throw new Error('Invalid txSchedule');
 
+    const durSec = Number(duration) > 0 ? Math.max(15, Math.min(3600, Number(duration))) : 0;
     const args = [
       runId,
       '--origin', origin,
-      '--blocks', String(Math.max(1, Math.min(200, Number(blocks) || 15))),
+      '--blocks', String(Math.max(1, Math.min(500, Number(blocks) || 15))),
       '--seed', String(Number(seed) || 7),
       '--mean-interval', String(Math.max(0.15, Number(meanInterval) || 2.0)),
       '--tx-rate', String(Math.max(0, Number(txRate) || 0)),
       '--tx-type', txType,
+      '--tx-schedule', txSchedule,
       '--clock-gate-ms', String(Math.max(0.5, Number(clockGateMs) || 2.5)),
     ];
+    if (durSec > 0) args.push('--duration', String(durSec));
     if (compete) args.push('--compete');
     const job = startJob('telemetry_run', 'deploy/run_telemetry.py', args);
     res.json({ jobId: job.id });

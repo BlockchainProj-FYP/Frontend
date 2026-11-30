@@ -15,12 +15,15 @@ const TX_TYPES = [
 export default function TestRunner() {
   const [runId, setRunId] = useState('E1_dash_run');
   const [origin, setOrigin] = useState('all');
-  const [blocks, setBlocks] = useState(10);
+  const [runMode, setRunMode] = useState('duration');
+  const [duration, setDuration] = useState(120);
+  const [blocks, setBlocks] = useState(30);
   const [seed, setSeed] = useState(101);
-  const [meanInterval, setMeanInterval] = useState(5);
-  const [txRate, setTxRate] = useState(2.0);
+  const [meanInterval, setMeanInterval] = useState(2.0);
+  const [txRate, setTxRate] = useState(40);
   const [txType, setTxType] = useState('mixed');
-  const [clockGateMs, setClockGateMs] = useState(15.0);
+  const [txSchedule, setTxSchedule] = useState('steady');
+  const [clockGateMs, setClockGateMs] = useState(2.5);
   const [compete, setCompete] = useState(true);
 
   const [preflight, setPreflight] = useState(null);
@@ -91,17 +94,20 @@ export default function TestRunner() {
     setError(null);
     setLogs([]);
     try {
+      const durVal = runMode === 'duration' ? Number(duration) : 0;
       const res = await apiPost('/api/experiments/run', {
         runId: runId.trim(),
         origin,
         blocks: Number(blocks),
+        duration: durVal,
         seed: Number(seed),
         meanInterval: Number(meanInterval),
         txRate: Number(txRate),
         txType,
+        txSchedule,
         clockGateMs: Number(clockGateMs),
         compete,
-      }, `run_telemetry.py ${runId.trim()}${compete ? ' --compete' : ''}`);
+      }, `run_telemetry.py ${runId.trim()}${durVal > 0 ? ` --duration ${durVal}s` : ''}${compete ? ' --compete' : ''}`);
       setJob({ id: res.jobId, kind: 'telemetry', status: 'running', args: { runId: runId.trim() } });
       attachStream(res.jobId);
     } catch (e) {
@@ -130,11 +136,14 @@ export default function TestRunner() {
           <p className="page-sub">Launch `run_telemetry.py` across all 4 VMs with live ZMQ capture and SQLite archival.</p>
         </div>
         <div className="row" style={{ margin: 0 }}>
-          <button onClick={() => { setTxType('mixed'); setBlocks(10); setTxRate(2); setMeanInterval(3); setOrigin('all'); setRunId('E1_cal_new'); }}>
-            Preset: E1 Calibrated
+          <button onClick={() => { setRunMode('duration'); setDuration(120); setTxType('mixed'); setTxRate(40); setTxSchedule('wave'); setMeanInterval(2.0); setOrigin('all'); setCompete(true); setRunId('E1_wave_120s'); }}>
+            Preset: E1 Wave (120s)
           </button>
-          <button onClick={() => { setTxType('p2mr'); setBlocks(10); setTxRate(2); setMeanInterval(3); setOrigin('all'); setRunId('E2_p2mr_new'); }}>
-            Preset: E2 P2MR
+          <button onClick={() => { setRunMode('duration'); setDuration(120); setTxType('mixed'); setTxRate(40); setTxSchedule('steady'); setMeanInterval(2.0); setOrigin('all'); setCompete(true); setRunId('E1_steady_120s'); }}>
+            Preset: E1 Steady (120s)
+          </button>
+          <button onClick={() => { setRunMode('duration'); setDuration(120); setTxType('p2mr'); setTxRate(25); setTxSchedule('wave'); setMeanInterval(2.0); setOrigin('all'); setCompete(true); setRunId('E2_p2mr_120s'); }}>
+            Preset: E2 P2MR (120s)
           </button>
           <button onClick={checkPreflight}>Recheck Preflight</button>
         </div>
@@ -168,20 +177,41 @@ export default function TestRunner() {
           </select>
         </div>
         <div className="field">
-          <label>Blocks</label>
-          <input type="number" min={1} max={500} value={blocks} onChange={e => setBlocks(e.target.value)} />
+          <label>Run Stop Condition</label>
+          <select value={runMode} onChange={e => setRunMode(e.target.value)}>
+            <option value="duration">Fixed Duration (seconds)</option>
+            <option value="blocks">Fixed Block Count</option>
+          </select>
         </div>
+        {runMode === 'duration' ? (
+          <div className="field">
+            <label>Duration (seconds)</label>
+            <input type="number" min={15} max={3600} step={15} value={duration} onChange={e => setDuration(e.target.value)} />
+          </div>
+        ) : (
+          <div className="field">
+            <label>Blocks</label>
+            <input type="number" min={1} max={500} value={blocks} onChange={e => setBlocks(e.target.value)} />
+          </div>
+        )}
         <div className="field">
           <label>Seed</label>
           <input type="number" value={seed} onChange={e => setSeed(e.target.value)} />
         </div>
         <div className="field">
-          <label>Mean Interval (s)</label>
+          <label>Poisson Block Mean (s)</label>
           <input type="number" step="0.1" min={0.2} value={meanInterval} onChange={e => setMeanInterval(e.target.value)} />
         </div>
         <div className="field">
           <label>Tx Rate (tx/s)</label>
-          <input type="number" step="0.1" min={0} value={txRate} onChange={e => setTxRate(e.target.value)} />
+          <input type="number" step="0.5" min={0} value={txRate} onChange={e => setTxRate(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Tx Load Schedule</label>
+          <select value={txSchedule} onChange={e => setTxSchedule(e.target.value)}>
+            <option value="steady">Steady Poisson Rate</option>
+            <option value="wave">3-Phase Wave (Warmup → Burst → Drain)</option>
+          </select>
         </div>
         <div className="field">
           <label>Workload Profile</label>
