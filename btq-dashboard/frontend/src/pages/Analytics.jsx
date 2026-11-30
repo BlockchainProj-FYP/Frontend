@@ -293,8 +293,8 @@ export default function Analytics() {
             const maxClk = snaps.length ? Math.max(...snaps.map(s => Number(s.max_chrony_ms) || 0)) : null;
             const minPeers = snaps.length ? Math.min(...snaps.map(s => s.min_peers ?? 99)) : null;
             const staleCnt = tBlocks.filter(b => b.status !== 'active').length;
-            const signStats = tsData.meta?.extra?.tx_summary?.sign_ms;
-            const benchVerify = tsData.meta?.extra?.bench_verify;
+            const signStats = tsData?.meta?.extra?.tx_summary?.sign_ms;
+            const benchVerify = tsData?.meta?.extra?.bench_verify;
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {tsLoading && !tsData ? (
