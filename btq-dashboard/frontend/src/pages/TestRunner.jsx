@@ -23,6 +23,7 @@ export default function TestRunner() {
   const [txRate, setTxRate] = useState(40);
   const [txType, setTxType] = useState('mixed');
   const [txSchedule, setTxSchedule] = useState('steady');
+  const [presign, setPresign] = useState(false);
   const [clockGateMs, setClockGateMs] = useState(2.5);
   const [compete, setCompete] = useState(true);
 
@@ -105,9 +106,10 @@ export default function TestRunner() {
         txRate: Number(txRate),
         txType,
         txSchedule,
+        presign,
         clockGateMs: Number(clockGateMs),
         compete,
-      }, `run_telemetry.py ${runId.trim()}${durVal > 0 ? ` --duration ${durVal}s` : ''}${compete ? ' --compete' : ''}`);
+      }, `run_telemetry.py ${runId.trim()}${durVal > 0 ? ` --duration ${durVal}s` : ''}${presign ? ' --presign' : ''}${compete ? ' --compete' : ''}`);
       setJob({ id: res.jobId, kind: 'telemetry', status: 'running', args: { runId: runId.trim() } });
       attachStream(res.jobId);
     } catch (e) {
@@ -136,13 +138,16 @@ export default function TestRunner() {
           <p className="page-sub">Launch `run_telemetry.py` across all 4 VMs with live ZMQ capture and SQLite archival.</p>
         </div>
         <div className="row" style={{ margin: 0 }}>
-          <button onClick={() => { setRunMode('duration'); setDuration(120); setTxType('mixed'); setTxRate(40); setTxSchedule('wave'); setMeanInterval(2.0); setOrigin('all'); setCompete(true); setRunId('E1_wave_120s'); }}>
+          <button onClick={() => { setRunMode('duration'); setDuration(120); setTxType('mixed'); setTxRate(175); setTxSchedule('wave'); setPresign(true); setMeanInterval(8.0); setOrigin('all'); setCompete(true); setRunId('E1_k6_sat_wave_120s'); }}>
+            Preset: E1 Saturated Wave (120s)
+          </button>
+          <button onClick={() => { setRunMode('duration'); setDuration(120); setTxType('mixed'); setTxRate(40); setTxSchedule('wave'); setPresign(false); setMeanInterval(2.0); setOrigin('all'); setCompete(true); setRunId('E1_wave_120s'); }}>
             Preset: E1 Wave (120s)
           </button>
-          <button onClick={() => { setRunMode('duration'); setDuration(120); setTxType('mixed'); setTxRate(40); setTxSchedule('steady'); setMeanInterval(2.0); setOrigin('all'); setCompete(true); setRunId('E1_steady_120s'); }}>
+          <button onClick={() => { setRunMode('duration'); setDuration(120); setTxType('mixed'); setTxRate(40); setTxSchedule('steady'); setPresign(false); setMeanInterval(2.0); setOrigin('all'); setCompete(true); setRunId('E1_steady_120s'); }}>
             Preset: E1 Steady (120s)
           </button>
-          <button onClick={() => { setRunMode('duration'); setDuration(120); setTxType('p2mr'); setTxRate(25); setTxSchedule('wave'); setMeanInterval(2.0); setOrigin('all'); setCompete(true); setRunId('E2_p2mr_120s'); }}>
+          <button onClick={() => { setRunMode('duration'); setDuration(120); setTxType('p2mr'); setTxRate(25); setTxSchedule('wave'); setPresign(false); setMeanInterval(2.0); setOrigin('all'); setCompete(true); setRunId('E2_p2mr_120s'); }}>
             Preset: E2 P2MR (120s)
           </button>
           <button onClick={checkPreflight}>Recheck Preflight</button>
@@ -222,6 +227,17 @@ export default function TestRunner() {
         <div className="field">
           <label>Clock Gate (ms)</label>
           <input type="number" step="1" min={1} value={clockGateMs} onChange={e => setClockGateMs(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Tx Signing Mode</label>
+          <button
+            type="button"
+            className={presign ? 'primary' : ''}
+            style={{ width: '100%', justifyContent: 'center' }}
+            onClick={() => setPresign(p => !p)}
+          >
+            {presign ? 'Pre-Signed Burst (--presign)' : 'Live Wallet Sign'}
+          </button>
         </div>
         <div className="field">
           <label>Mining Race Mode</label>

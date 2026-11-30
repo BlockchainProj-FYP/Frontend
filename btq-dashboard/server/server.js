@@ -496,6 +496,7 @@ app.post('/api/experiments/run', (req, res) => {
       txRate = 4.0,
       txType = 'mixed',
       txSchedule = 'steady',
+      presign = false,
       clockGateMs = 2.5,
       compete = false,
     } = req.body;
@@ -517,6 +518,7 @@ app.post('/api/experiments/run', (req, res) => {
       '--clock-gate-ms', String(Math.max(0.5, Number(clockGateMs) || 2.5)),
     ];
     if (durSec > 0) args.push('--duration', String(durSec));
+    if (presign) args.push('--presign');
     if (compete) args.push('--compete');
     const job = startJob('telemetry_run', 'deploy/run_telemetry.py', args);
     res.json({ jobId: job.id });

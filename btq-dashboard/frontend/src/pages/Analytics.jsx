@@ -293,6 +293,8 @@ export default function Analytics() {
             const maxClk = snaps.length ? Math.max(...snaps.map(s => Number(s.max_chrony_ms) || 0)) : null;
             const minPeers = snaps.length ? Math.min(...snaps.map(s => s.min_peers ?? 99)) : null;
             const staleCnt = tBlocks.filter(b => b.status !== 'active').length;
+            const signStats = tsData.meta?.extra?.tx_summary?.sign_ms;
+            const benchVerify = tsData.meta?.extra?.bench_verify;
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {tsLoading && !tsData ? (
@@ -320,6 +322,20 @@ export default function Analytics() {
                         <div className="kpi-value">{maxClk != null ? `${maxClk.toFixed(3)} ms` : '—'}</div>
                         <div className="kpi-sub">{minPeers != null && minPeers < 99 ? `Min peers during run: ${minPeers}` : 'Max chrony drift across run'}</div>
                       </div>
+                      {(signStats || benchVerify) && (
+                        <div className="kpi-card">
+                          <div className="kpi-label">Sign &amp; Verify CPU</div>
+                          <div className="kpi-value">
+                            {signStats ? `${signStats.p50_ms} ms` : '—'}
+                            {benchVerify?.verify_p50_ms != null ? ` / ${benchVerify.verify_p50_ms} ms` : ''}
+                          </div>
+                          <div className="kpi-sub">
+                            {signStats ? `Sign (${signStats.mode}) p95=${signStats.p95_ms}ms` : ''}
+                            {signStats && benchVerify ? ' · ' : ''}
+                            {benchVerify ? `Blk connect p50=${benchVerify.connect_p50_ms ?? '—'}ms (${benchVerify.verify_ms_per_txin ?? '—'}ms/in)` : ''}
+                          </div>
+                        </div>
+                      )}
                     </div>
                     <TimeSeriesSvgPanel data={tsData} />
                   </>
