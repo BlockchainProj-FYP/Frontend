@@ -678,19 +678,26 @@ export function TimeSeriesSvgPanel({ data }) {
   const ratePts = buckets.map(b => ({ x: sx(b.t_mid_s), y: syRate(b.tx_rate_s || 0) }));
   const barW = Math.min(12, Math.max(3, plotW / Math.max(25, blocks.length * 1.8)));
 
-  // Chart 3: Latency (WAN p95, WAN p50, hashtx p50)
+  // Chart 3: Block Propagation Latency (left axis) & hashtx Trickle Latency (right axis)
   const H3 = 165;
-  const latVals = [];
+  const blkLatVals = [];
+  const txLatVals = [];
+  const hasMinTxSample = b => (b.txs_seen || 0) >= 5 || ((b.blocks_won || 0) + (b.blocks_stale || 0)) > 0;
   buckets.forEach(b => {
-    [b.wan_p95_ms, b.wan_p50_ms, b.hashtx_p50_ms].forEach(v => {
-      if (v != null && v > 0) latVals.push(Number(v));
+    [b.wan_p95_ms, b.wan_p50_ms].forEach(v => {
+      if (v != null && v > 0) blkLatVals.push(Number(v));
     });
+    if (b.hashtx_p50_ms != null && b.hashtx_p50_ms > 0 && hasMinTxSample(b)) {
+      txLatVals.push(Number(b.hashtx_p50_ms));
+    }
   });
-  const maxLat = Math.max(40, ...latVals) * 1.15;
-  const syLat = ms => 24 + 114 * (1 - Math.max(0, ms) / maxLat);
-  const wan95Pts = buckets.filter(b => b.wan_p95_ms != null).map(b => ({ x: sx(b.t_mid_s), y: syLat(Math.max(0, b.wan_p95_ms)) }));
-  const wan50Pts = buckets.filter(b => b.wan_p50_ms != null).map(b => ({ x: sx(b.t_mid_s), y: syLat(Math.max(0, b.wan_p50_ms)) }));
-  const tx50Pts = buckets.filter(b => b.hashtx_p50_ms != null).map(b => ({ x: sx(b.t_mid_s), y: syLat(Math.max(0, b.hashtx_p50_ms)) }));
+  const maxBlkLat = Math.max(40, ...blkLatVals) * 1.15;
+  const maxTxLat = Math.max(40, ...txLatVals) * 1.15;
+  const syBlkLat = ms => 24 + 114 * (1 - Math.max(0, Math.min(maxBlkLat, ms)) / maxBlkLat);
+  const syTxLat = ms => 24 + 114 * (1 - Math.max(0, Math.min(maxTxLat, ms)) / maxTxLat);
+  const wan95Pts = buckets.filter(b => b.wan_p95_ms != null).map(b => ({ x: sx(b.t_mid_s), y: syBlkLat(Math.max(0, b.wan_p95_ms)) }));
+  const wan50Pts = buckets.filter(b => b.wan_p50_ms != null).map(b => ({ x: sx(b.t_mid_s), y: syBlkLat(Math.max(0, b.wan_p50_ms)) }));
+  const tx50Pts = buckets.filter(b => b.hashtx_p50_ms != null && hasMinTxSample(b)).map(b => ({ x: sx(b.t_mid_s), y: syTxLat(Math.max(0, b.hashtx_p50_ms)) }));
 
   const hoverBucket = hoverTime != null
     ? buckets.find(b => hoverTime >= b.t_start_s && hoverTime <= b.t_end_s) || buckets[buckets.length - 1]
@@ -836,7 +843,7 @@ export function TimeSeriesSvgPanel({ data }) {
           <div className="row" style={{ margin: 0, gap: 12 }}>
             <span className="small"><span style={{ color: '#fbbf24' }}>┈</span> WAN p95</span>
             <span className="small"><span style={{ color: '#38bdf8' }}>━</span> WAN p50</span>
-            <span className="small"><span style={{ color: '#a78bfa' }}>━</span> hashtx p50</span>
+            <span className="small"><span style={{ color: '#a78bfa' }}>━</span> hashtx p50 (right axis)</span>
           </div>
         </div>
         <svg
@@ -847,11 +854,16 @@ export function TimeSeriesSvgPanel({ data }) {
         >
           {[0, 0.5, 1].map(f => {
             const y = 24 + 114 * (1 - f);
+            const rightVal = maxTxLat * f;
+            const rightLabel = maxTxLat >= 1000 ? `${(rightVal / 1000).toFixed(1)}s` : `${rightVal.toFixed(0)}ms`;
             return (
               <g key={f}>
                 <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="rgba(255,255,255,0.06)" />
                 <text x={padL - 6} y={y + 3} textAnchor="end" fill="#8b9bb0" fontSize="9.5" fontFamily="monospace">
-                  {(maxLat * f).toFixed(0)}ms
+                  {(maxBlkLat * f).toFixed(0)}ms
+                </text>
+                <text x={W - padR + 6} y={y + 3} textAnchor="start" fill="#a78bfa" fontSize="9.5" fontFamily="monospace">
+                  {rightLabel}
                 </text>
               </g>
             );
