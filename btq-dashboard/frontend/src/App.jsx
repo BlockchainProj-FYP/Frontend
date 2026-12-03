@@ -1,10 +1,9 @@
-import { Routes, Route, NavLink, Link } from 'react-router-dom';
+import { Routes, Route, NavLink, Link, useLocation } from 'react-router-dom';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { subscribe, getCommands } from './commandStore';
 import { subscribeNode, getSelectedNode, setSelectedNode } from './nodeStore';
 import { setCached } from './cacheStore';
 import { apiGet } from './api';
-import Landing from './pages/Landing';
 import Overview from './pages/Overview';
 import MeshPeers from './pages/MeshPeers';
 import Blocks from './pages/Blocks';
@@ -16,56 +15,47 @@ import TestRunner from './pages/TestRunner';
 import Analytics from './pages/Analytics';
 import HowItWorks from './pages/HowItWorks';
 import Addresses from './pages/Addresses';
+import Console from './pages/Console';
 import Transactions from './pages/Transactions';
 import Deployments from './pages/Deployments';
-import Console from './pages/Console';
 import History from './pages/History';
 
-const NAV_GROUPS = [
-  {
-    label: 'Start Here',
-    items: [
-      { to: '/', label: 'Welcome & Tutorial', icon: '★', end: true },
-    ],
-  },
-  {
-    label: 'Cluster Live',
-    items: [
-      { to: '/cluster', label: 'Overview & Topology', icon: '◈' },
-      { to: '/mesh', label: 'Mesh & Peers', icon: '☍' },
-      { to: '/mempool', label: 'Live Mempool', icon: '▤' },
-    ],
-  },
-  {
-    label: 'Telemetry & Guide',
-    items: [
-      { to: '/analytics', label: 'Past Telemetry', icon: '◔' },
-      { to: '/guide', label: 'How It Works', icon: '◎' },
-      { to: '/tests', label: 'Run Experiment', icon: '▶' },
-    ],
-  },
-  {
-    label: 'Workbench',
-    items: [
-      { to: '/tx-studio', label: 'Create Transaction', icon: '⇄' },
-      { to: '/wallets', label: 'Role Wallets', icon: '◫' },
-      { to: '/mining', label: 'Mine Blocks', icon: '⛏' },
-    ],
-  },
-  {
-    label: 'Node & Chain',
-    items: [
-      { to: '/blocks', label: 'Blocks & Parity', icon: '▦' },
-      { to: '/addresses', label: 'Node RPC', icon: '⌘' },
-    ],
-  },
+const PRIMARY_NAV = [
+  { to: '/', label: 'Network', icon: '◈', end: true },
+  { to: '/analytics', label: 'Results', icon: '◔' },
+  { to: '/tests', label: 'Run Test', icon: '▶' },
 ];
 
+const TOOL_ITEMS = [
+  { to: '/mempool', label: 'Live Mempool', icon: '▤' },
+  { to: '/mesh', label: 'Mesh Matrix', icon: '☍' },
+  { to: '/tx-studio', label: 'Create Tx', icon: '⇄' },
+  { to: '/wallets', label: 'Role Wallets', icon: '◫' },
+  { to: '/mining', label: 'Mine Blocks', icon: '⛏' },
+  { to: '/blocks', label: 'Blocks & Parity', icon: '▦' },
+  { to: '/console', label: 'RPC Console', icon: '⌘' },
+  { to: '/addresses', label: 'Addresses', icon: '⌖' },
+];
+
+const TOOL_PATHS = new Set([
+  ...TOOL_ITEMS.map(t => t.to),
+  '/transactions',
+  '/deployments',
+  '/history',
+]);
+
 export default function App() {
+  const location = useLocation();
   const commands = useSyncExternalStore(subscribe, getCommands);
   const selectedNode = useSyncExternalStore(subscribeNode, getSelectedNode);
+  const isToolRoute = TOOL_PATHS.has(location.pathname);
+  const [toolsOpen, setToolsOpen] = useState(() => TOOL_PATHS.has(location.pathname));
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pulse, setPulse] = useState(null);
+
+  useEffect(() => {
+    if (isToolRoute) setToolsOpen(true);
+  }, [isToolRoute]);
 
   useEffect(() => {
     let active = true;
@@ -84,6 +74,7 @@ export default function App() {
 
   const tipHeight = pulse?.nodes?.[0]?.mesh?.height;
   const meshPass = pulse?.pass;
+  const nodeCount = pulse?.nodes?.length || 6;
 
   return (
     <div className="shell">
@@ -93,37 +84,62 @@ export default function App() {
             <span className="brand-dot" />
             <span>BTQ Testbed</span>
           </div>
-          <div className="brand-sub">6-VM Geo-Distributed Mesh</div>
+          <div className="brand-sub">6-Node · BIP-361 Research</div>
         </Link>
 
-        {NAV_GROUPS.map(group => (
-          <div key={group.label} className="nav-group">
-            <div className="nav-group-label">{group.label}</div>
-            {group.items.map(item => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => (isActive ? 'navlink active' : 'navlink')}
-              >
-                <span className="nav-icon">{item.icon}</span>
-                <span>{item.label}</span>
-              </NavLink>
-            ))}
-          </div>
-        ))}
-
-        <div className="nav-footer">
-          <label>Target RPC Node</label>
-          <select value={selectedNode} onChange={e => setSelectedNode(e.target.value)}>
-            <option value="node1">node1 · VM 145 (Hussain)</option>
-            <option value="node2">node2 · VM 84 (Hussain)</option>
-            <option value="node3">node3 · VM 130 (Abyaan)</option>
-            <option value="node4">node4 · VM 132 (Abyaan)</option>
-            <option value="node5">node5 · DRP-1 (Dubai)</option>
-            <option value="node6">node6 · DRP-2 (Dubai)</option>
-          </select>
+        <div className="nav-group">
+          <div className="nav-group-label">Observatory</div>
+          {PRIMARY_NAV.map(item => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) => (isActive ? 'navlink active' : 'navlink')}
+            >
+              <span className="nav-icon">{item.icon}</span>
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
         </div>
+
+        <div className="nav-group" style={{ marginTop: 6 }}>
+          <button
+            type="button"
+            className="tools-toggle"
+            onClick={() => setToolsOpen(o => !o)}
+          >
+            <span>Dev Tools ({TOOL_ITEMS.length})</span>
+            <span>{toolsOpen ? '▾' : '▸'}</span>
+          </button>
+          {toolsOpen && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 4 }}>
+              {TOOL_ITEMS.map(item => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) => (isActive ? 'navlink active' : 'navlink')}
+                >
+                  <span className="nav-icon">{item.icon}</span>
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {isToolRoute && (
+          <div className="nav-footer">
+            <label>Target RPC Node</label>
+            <select value={selectedNode} onChange={e => setSelectedNode(e.target.value)}>
+              <option value="node1">node1 · Dubai-A</option>
+              <option value="node2">node2 · Dubai-A</option>
+              <option value="node5">node5 · Dubai-B</option>
+              <option value="node6">node6 · Dubai-B</option>
+              <option value="node3">node3 · Mumbai</option>
+              <option value="node4">node4 · Mumbai</option>
+            </select>
+          </div>
+        )}
       </nav>
 
       <div className="main-col">
@@ -132,39 +148,46 @@ export default function App() {
             <span className="pill">
               <span className={`dot ${meshPass === true ? 'green' : meshPass === false ? 'red' : 'amber'}`} />
               <span>Mesh</span>
-              <strong>{meshPass === true ? `${pulse?.nodes?.length || 6}/${pulse?.nodes?.length || 6} PASS` : meshPass === false ? 'ISSUE' : 'Checking…'}</strong>
+              <strong>{meshPass === true ? `${nodeCount}/${nodeCount} PASS` : meshPass === false ? 'ISSUE' : 'Checking…'}</strong>
             </span>
             <span className="pill">
               <span>Tip</span>
               <strong className="mono">{tipHeight != null ? `#${tipHeight}` : '…'}</strong>
             </span>
             <span className="pill">
-              <span>Target</span>
-              <strong className="mono">{selectedNode}</strong>
+              <span>Cap</span>
+              <strong className="mono">3.996M WU</strong>
             </span>
+            {isToolRoute && (
+              <span className="pill">
+                <span>RPC</span>
+                <strong className="mono">{selectedNode}</strong>
+              </span>
+            )}
           </div>
 
           <div className="topbar-right">
+            <Link to="/guide"><button>? Guide</button></Link>
             <button onClick={() => setDrawerOpen(true)}>
-              Activity Log ({commands.length})
+              Activity ({commands.length})
             </button>
           </div>
         </header>
 
         <main className="content">
           <Routes>
-            <Route path="/" element={<Landing />} />
+            <Route path="/" element={<Overview />} />
             <Route path="/cluster" element={<Overview />} />
             <Route path="/overview" element={<Overview />} />
+            <Route path="/analytics" element={<Analytics />} />
+            <Route path="/tests" element={<TestRunner />} />
+            <Route path="/guide" element={<HowItWorks />} />
             <Route path="/mesh" element={<MeshPeers />} />
             <Route path="/blocks" element={<Blocks />} />
             <Route path="/wallets" element={<Wallets />} />
             <Route path="/tx-studio" element={<TxStudio />} />
             <Route path="/mining" element={<Mining />} />
             <Route path="/mempool" element={<Mempool />} />
-            <Route path="/tests" element={<TestRunner />} />
-            <Route path="/analytics" element={<Analytics />} />
-            <Route path="/guide" element={<HowItWorks />} />
             <Route path="/addresses" element={<Addresses />} />
             <Route path="/transactions" element={<Transactions />} />
             <Route path="/deployments" element={<Deployments />} />
@@ -178,7 +201,7 @@ export default function App() {
         <div className="drawer-overlay" onClick={() => setDrawerOpen(false)}>
           <aside className="drawer" onClick={e => e.stopPropagation()}>
             <div className="card-head" style={{ marginBottom: 0 }}>
-              <h3 className="card-title">Recent RPC & CLI Activity</h3>
+              <h3 className="card-title">Recent RPC &amp; CLI Activity</h3>
               <button onClick={() => setDrawerOpen(false)}>Close</button>
             </div>
             <div className="drawer-body">

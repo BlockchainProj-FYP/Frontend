@@ -488,3 +488,70 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .deck-dots { display: flex; gap: 6px; align-items: center; }
 .deck-dot { width: 8px; height: 8px; padding: 0; border-radius: 999px; background: var(--surface-3); border: none; }
 .deck-dot.active { width: 22px; background: var(--accent); }
+
+/* Streamlined Overview & Baseline Controls */
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.overview-hero {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.12), transparent 55%),
+              linear-gradient(135deg, #121a24 0%, #0d131b 100%);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 20px 24px;
+  margin-bottom: 18px;
+}
+.overview-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
+  gap: 20px;
+  align-items: center;
+}
+@media (max-width: 980px) {
+  .overview-hero-grid { grid-template-columns: 1fr; }
+}
+.phase-stack { display: flex; flex-direction: column; gap: 8px; }
+.phase-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  background: rgba(15, 22, 32, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.phase-item-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.phase-item-desc { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+
+.baseline-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.baseline-card {
+  text-align: left;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.baseline-card:hover { border-color: var(--border-strong); background: var(--surface-3); }
+.baseline-card.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.1); }
+.tools-toggle {
+  width: 100%;
+  justify-content: space-between;
+  background: transparent;
+  border: 1px dashed var(--border);
+  color: var(--muted);
+  font-size: 11.5px;
+  padding: 6px 10px;
+}
+.tools-toggle:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); }

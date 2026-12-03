@@ -228,21 +228,25 @@ export function CrossRunBarSvg({ runs = [], metric = 'wan_p50', selectedRunId, o
   }
 
   const maxV = Math.max(1, ...numericVals.map(v => Math.max(0, Number(v)))) * 1.12;
-  const W = 760;
-  const H = 220;
-  const padL = 48;
+  const W = Math.max(760, valid.length * 40 + 68);
+  const H = 225;
+  const padL = 52;
   const padR = 16;
   const padT = 18;
-  const padB = 54;
+  const padB = 58;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const step = plotW / valid.length;
-  const barW = Math.min(34, Math.max(10, step * 0.62));
+  const barW = Math.min(34, Math.max(14, step * 0.62));
   const unit = metric === 'weight' ? 'WU' : 'ms';
 
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+      <div style={{ overflowX: 'auto' }}>
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          style={{ width: valid.length > 16 ? W : '100%', minWidth: '100%', height: 'auto', display: 'block' }}
+        >
         {[0, 0.25, 0.5, 0.75, 1].map(t => {
           const y = padT + plotH * (1 - t);
           const v = maxV * t;
@@ -300,8 +304,9 @@ export function CrossRunBarSvg({ runs = [], metric = 'wan_p50', selectedRunId, o
             </g>
           );
         })}
-      </svg>
-      <div className="small" style={{ minHeight: 18, textAlign: 'right' }}>
+        </svg>
+      </div>
+      <div className="small" style={{ minHeight: 18, textAlign: 'right', marginTop: 4 }}>
         {hover ? (
           <span>
             <strong className="mono" style={{ color: '#e6edf3' }}>{hover.r.run_id}</strong> ({hover.r.series}):{' '}

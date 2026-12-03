@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiGet } from '../api';
 import { NetworkTopologySvg, StackedBar } from '../components/Charts';
+import TutorialDeck from '../components/TutorialDeck';
 
 const STAGES = [
-  { n: 1, title: 'Preflight Gate', badge: 'chronyc <= 15ms', detail: 'Verifies 4-node mesh parity and OCI NTP clock lock.' },
-  { n: 2, title: 'Role UTXO Pool', badge: '520+ UTXOs', detail: 'Pre-splits heavy-tailed coins across retail, exchange, legacy wallets.' },
-  { n: 3, title: 'Poisson Workload', badge: 'tx + blockgen', detail: 'Emits multi-shape txs & mines blocks across random origins.' },
-  { n: 4, title: 'ZMQ Capture', badge: 'rawblock + hashtx', detail: 'Timestamps nanosecond arrivals per node with zero sequence gaps.' },
-  { n: 5, title: 'Skew Cancellation', badge: '(Fwd + Rev) / 2', detail: 'Pairs opposite-origin runs to extract true one-way WAN delay.' },
+  { n: 1, title: 'Preflight Gate', badge: 'chronyc <= 2.5ms', detail: 'Verifies 6-node mesh parity and OCI NTP clock lock.' },
+  { n: 2, title: 'Role UTXO Pool', badge: '26k+ UTXOs', detail: 'Pre-splits heavy-tailed coins across retail, exchange, legacy wallets.' },
+  { n: 3, title: 'Poisson Workload', badge: 'wave + --presign', detail: 'Emits multi-shape txs & competing blocks across all 6 VMs.' },
+  { n: 4, title: 'ZMQ Capture', badge: 'hashblock + hashtx', detail: 'Timestamps nanosecond arrivals per node with split ZMQ threads.' },
+  { n: 5, title: 'Skew & Verification', badge: 'MIN(t_ns) + [bench]', detail: 'Tracks propagation spread, stale forks, signing & verify CPU.' },
 ];
 
 export default function HowItWorks() {
@@ -35,7 +36,7 @@ export default function HowItWorks() {
       <div className="page-head">
         <div>
           <h1 className="page-title">How the BTQ Testbed Works</h1>
-          <p className="page-sub">Visual architecture of the 4-VM regtest mesh, role workloads, and post-quantum P2MR benchmarking.</p>
+          <p className="page-sub">Visual architecture of the 6-VM K6 regtest mesh, role workloads, and post-quantum P2MR benchmarking.</p>
         </div>
         <div className="row" style={{ margin: 0 }}>
           <Link to="/analytics"><button className="primary">Explore Past Telemetry</button></Link>
@@ -65,7 +66,7 @@ export default function HowItWorks() {
       <div className="grid-2-wide">
         <div className="chart-card" style={{ marginBottom: 0 }}>
           <div className="card-head">
-            <h3 className="card-title">Geo-Distributed K4 Cluster</h3>
+            <h3 className="card-title">Geo-Distributed K6 Cluster</h3>
             <span className="badge badge-ok">Live Telemetry Topology</span>
           </div>
           <NetworkTopologySvg cluster={cluster} peersMatrix={peers} />
@@ -125,6 +126,10 @@ export default function HowItWorks() {
             </div>
           </div>
         </div>
+      </div>
+
+      <div style={{ marginTop: 22 }}>
+        <TutorialDeck />
       </div>
     </div>
   );
